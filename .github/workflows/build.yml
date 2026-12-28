@@ -1,0 +1,35 @@
+name: Build the app
+
+on:
+  push:
+    branches: [jeff]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Tools
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+          swiftc --version && xcrun --show-sdk-version
+      - name: Build
+        run: ./scripts/build-island.sh
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: out/*.dmg
+          if-no-files-found: error
+          retention-days: 30

@@ -44,8 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PrivacyGuard.shared.start(); WindowDrag.shared.sync(); Unlock.shared.watch()
         NSApp.servicesProvider = dropServices
         NSUpdateDynamicServices()
-        if env["VEYLIT_SKIP_UPDATES"] == nil { Updater.shared.start() }
-        if env["VEYLIT_SKIP_STATS"] == nil { Stats.shared.start() }
+        if Fork.takesVeylitUpdates, env["VEYLIT_SKIP_UPDATES"] == nil { Updater.shared.start() }
+        if Fork.countsUsers, env["VEYLIT_SKIP_STATS"] == nil { Stats.shared.start() }
 
         // One gentle 1 Hz clock for timers and alarms. Views that show live
         // time use their own TimelineViews, so this never redraws the island.
@@ -112,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.items[i].attributedTitle = attributed
         }
         menu.addItem(.separator())
-        add("Check for Updates…", #selector(checkForUpdates))
+        if Fork.takesVeylitUpdates { add("Check for Updates…", #selector(checkForUpdates)) }
         add("Take the Tour", #selector(showTour))
         add("Settings…", #selector(openSettingsAction), ",")
         menu.addItem(.separator())

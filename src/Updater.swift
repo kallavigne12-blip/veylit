@@ -64,6 +64,7 @@ final class Updater {
     // MARK: check
 
     func check(userInitiated: Bool) {
+        guard Fork.takesVeylitUpdates else { return }
         if case .checking = state { return }
         if case .downloading = state { return }
         if case .ready = state { return }

@@ -1,0 +1,17 @@
+// What makes this app its own, and not Veylit.
+//
+// This app is a modified copy of Veylit (https://github.com/code-savan/veylit), MIT licensed.
+// Our changes stay in files of their own where they can, so Veylit's fixes merge in cleanly.
+// The name and the bundle ID live in `brand.env`; `scripts/brand.py` applies them when the app is built.
+
+import Foundation
+
+enum Fork {
+    /// Veylit's updater would replace this app with the official one, so it stays off.
+    static let takesVeylitUpdates = false
+    /// Veylit counts the Macs that run it. This copy isn't one of them, and sends nothing.
+    static let countsUsers = false
+
+    static let originalName = "Veylit"
+    static let originalSource = URL(string: "https://github.com/code-savan/veylit")!
+}

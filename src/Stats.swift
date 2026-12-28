@@ -23,7 +23,7 @@ final class Stats {
     nonisolated static let appID = "CAD4ECDC-A759-4BEB-BD7E-6C8570401EF0"
     nonisolated static let endpoint = URL(string: "https://nom.telemetrydeck.com/v2/namespace/com.codesavan/")!
 
-    static var enabled: Bool { !appID.isEmpty && P.bool("shareAnonymousStats", true) }
+    static var enabled: Bool { Fork.countsUsers && !appID.isEmpty && P.bool("shareAnonymousStats", true) }
     /// Marks this Mac's signals as test data (for the maintainer's own Macs).
     static var testMode: Bool { P.bool("statsTestMode", false) }
 

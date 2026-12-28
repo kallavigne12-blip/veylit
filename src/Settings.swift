@@ -639,19 +639,21 @@ private struct AboutPane: View {
             Text("Version \(Updater.currentVersion)").foregroundStyle(.secondary)
             Text("A Dynamic Island for your Mac. Local, private and open source.")
                 .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 4)
-            UpdateBox().padding(.top, 10)
-            HStack(spacing: 16) {
-                Toggle("Check for updates automatically", isOn: $autoCheck)
-                Toggle("Download and install them", isOn: $autoDownload).disabled(!autoCheck)
+            if Fork.takesVeylitUpdates {
+                UpdateBox().padding(.top, 10)
+                HStack(spacing: 16) {
+                    Toggle("Check for updates automatically", isOn: $autoCheck)
+                    Toggle("Download and install them", isOn: $autoDownload).disabled(!autoCheck)
+                }
+                .toggleStyle(.checkbox).font(.system(size: 12)).padding(.top, 2)
+                Toggle("Count this Mac anonymously", isOn: $shareStats)
+                    .toggleStyle(.checkbox).font(.system(size: 12))
+                    .help("Once a day Veylit sends a random ID, its version, the macOS version and the chip type, so we know how many Macs use it. Nothing about you or what you do.")
             }
-            .toggleStyle(.checkbox).font(.system(size: 12)).padding(.top, 2)
-            Toggle("Count this Mac anonymously", isOn: $shareStats)
-                .toggleStyle(.checkbox).font(.system(size: 12))
-                .help("Once a day Veylit sends a random ID, its version, the macOS version and the chip type, so we know how many Macs use it. Nothing about you or what you do.")
             HStack(spacing: 10) {
-                Link("Source on GitHub", destination: URL(string: "https://github.com/code-savan/veylit")!)
+                Link("Based on \(Fork.originalName) (MIT)", destination: Fork.originalSource)
                 Text("·").foregroundStyle(.tertiary)
-                Link("Support Veylit", destination: URL(string: "https://www.tryveylit.com/support")!)
+                Link("Support \(Fork.originalName)", destination: URL(string: "https://www.tryveylit.com/support")!)
                 Text("·").foregroundStyle(.tertiary)
                 Link("Media engine (BSD-3)", destination: URL(string: "https://github.com/ungive/mediaremote-adapter")!)
                 Text("·").foregroundStyle(.tertiary)
@@ -659,7 +661,7 @@ private struct AboutPane: View {
             }
             .font(.system(size: 11)).padding(.top, 8)
             Spacer()
-            Text("MIT licensed. No accounts, no ads, nothing about you leaves this Mac. Update checks ask GitHub once a day; the anonymous count sends a random ID and version numbers.")
+            Text("A modified copy of \(Fork.originalName), © 2026 \(Fork.originalName) contributors, MIT licensed. Automatic updates and the anonymous user count are off.")
                 .multilineTextAlignment(.center).frame(maxWidth: 520)
                 .font(.system(size: 11)).foregroundStyle(.tertiary).padding(.bottom, 16)
             let _ = u.state

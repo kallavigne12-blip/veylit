@@ -15,3 +15,10 @@ from them is included.
 
 Private APIs carry no compatibility guarantee. This feature does not bypass
 macOS authentication and is disabled by default.
+
+# This copy
+
+This app is a modified copy of Veylit, MIT © 2026 Veylit contributors
+(https://github.com/code-savan/veylit). Veylit's LICENSE file is kept unchanged and
+is bundled in the application. Changes made here: a name and bundle ID of its own,
+Veylit's updater and anonymous count switched off, and new tabs.
