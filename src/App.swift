@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if env["VEYLIT_SKIP_MONITOR"] == nil { SystemMonitor.shared.start(); SystemMonitor.shared.refreshAudio() }
         if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
         LiveCenter.shared.start()
+        BrainModel.shared.start()
         Activities.shared.restoreShelf()
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()
@@ -220,6 +221,7 @@ final class HotKeys {
             case 3: PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() }
             case 4: ClipboardController.shared.toggle()
             case 5: RecentsModel.shared.undoLast()
+            case 6: IslandController.shared?.open(.ask)
             default: break
             }
         }
@@ -236,7 +238,7 @@ final class HotKeys {
             HotKeys.perform(id.id)
             return noErr
         }, 1, &spec, nil, &handler)
-        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z))] {
+        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z)), (6, UInt32(kVK_ANSI_A))] {
             var ref: EventHotKeyRef?
             if RegisterEventHotKey(key, Self.modifiers, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }
         }

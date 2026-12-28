@@ -1,6 +1,8 @@
 #!/bin/zsh
 # Compiles the real models and views with each test entry point and runs it.
 #   tests/ActivitiesTests.swift  island models
+#   tests/BrainTests.swift       Today, Needs You and Ask
+# ONLY=BrainTests runs that one alone.
 #   tests/StatsTests.swift       what the anonymous count sends
 #   tests/LightTests.swift       the living light: timing, drawing, clean up
 #   tests/LockLightTests.swift  the charging light over the lock screen
@@ -23,7 +25,7 @@ cd "$(dirname "$0")/.."
 TEST_DIR=$(mktemp -d /tmp/veylit-tests.XXXXXX)
 trap 'rm -rf "$TEST_DIR"' EXIT
 SOURCES=($(ls src/*.swift | grep -v '/main.swift$'))
-for t in ActivitiesTests DropTests StatsTests LightTests LockLightTests RecentTests NotesTests QuickShareTests SpacesTests ShelfTests SecondPlayerTests GlassTests UpdaterTests PetTests ClipSourceTests; do
+for t in ${=ONLY:-BrainTests ActivitiesTests DropTests StatsTests LightTests LockLightTests RecentTests NotesTests QuickShareTests SpacesTests ShelfTests SecondPlayerTests GlassTests UpdaterTests PetTests ClipSourceTests}; do
   mkdir -p "$TEST_DIR/$t"
   cp "tests/$t.swift" "$TEST_DIR/$t/main.swift"
   echo "==> $t"

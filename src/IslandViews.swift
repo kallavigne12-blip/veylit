@@ -409,12 +409,14 @@ struct ExpandedContent: View {
     }
 
     @ViewBuilder private func card(_ tab: IslandTab) -> some View {
-        if Activities.shared.privacy && [.today, .recent, .spaces, .clips].contains(tab) {
+        if Activities.shared.privacy && [.today, .needs, .recent, .spaces, .clips].contains(tab) {
             PrivateCard()
         } else {
             switch tab {
             case .media: MediaCard()
-            case .today: TodayCard()
+            case .today: DayCard()
+            case .needs: NeedsCard()
+            case .ask: AskCard()
             case .focus: FocusCard()
             case .spaces: SpacesCard()
             case .shelf: ShelfCard()
@@ -524,6 +526,7 @@ private struct TabPill: View {
         case .shelf: return !Activities.shared.files.isEmpty
         case .today: return LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty || LiveCenter.shared.alarmDate != nil
         case .media: return MediaModel.shared.playing
+        case .needs: return !BrainModel.shared.isSample && !BrainModel.shared.state.mails.isEmpty
         default: return false
         }
     }

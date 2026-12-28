@@ -18,6 +18,7 @@ enum Help {
         Shortcut(id: 2, keys: "⌃⌥N", name: "Floating note", new: true),
         Shortcut(id: 5, keys: "⌃⌥Z", name: "Undo close or move", new: true),
         Shortcut(id: 3, keys: "⌃⌥P", name: "Privacy mode", new: false),
+        Shortcut(id: 6, keys: "⌃⌥A", name: "Ask Claude", new: true),
     ]
 
     struct Gesture: Identifiable { let symbol: String, name: String; var id: String { symbol } }
@@ -56,7 +57,7 @@ enum Help {
     static func closed() { showingNews = false }
 
     private static let row: CGFloat = 25
-    static var height: CGFloat { 20 + row * 5 + (showingNews ? 26 : 0) }
+    static var height: CGFloat { 20 + row * 6 + (showingNews ? 26 : 0) }
 
     struct Card: View {
         var body: some View {

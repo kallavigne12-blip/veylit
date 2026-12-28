@@ -2,7 +2,7 @@ name: Build the app
 
 on:
   push:
-    branches: [jeff]
+    branches: [jeff, jeff-tabs]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,18 @@ jobs:
           swiftc --version && xcrun --show-sdk-version
       - name: Build
         run: ./scripts/build-island.sh
+      - name: Draw the tabs
+        continue-on-error: true
+        timeout-minutes: 4
+        run: ./scripts/pictures.sh
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: out/pictures
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Keep the disk image
         uses: actions/upload-artifact@v4
         with:
@@ -33,3 +45,5 @@ jobs:
           path: out/*.dmg
           if-no-files-found: error
           retention-days: 30
+      - name: Check the new tabs
+        run: ONLY=BrainTests ./scripts/test.sh

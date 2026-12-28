@@ -295,7 +295,7 @@ final class IslandController {
         model.tab = tab
         model.userChoseTab = true
         expand(pinned: pinned)
-        if pinned && (tab == .focus || tab == .today) { panel.makeKey() }
+        if pinned && (tab == .focus || tab == .today || tab == .ask) { panel.makeKey() }
     }
 
     /// When the note or clipboard window closes, AppKit hands the keyboard to the notch, which has

@@ -317,7 +317,7 @@ private struct MeetingRow: View {
     }
 }
 
-private struct AlarmRow: View {
+struct AlarmRow: View {
     @State private var time = Calendar.current.date(bySettingHour: 7, minute: 0, second: 0, of: Date()) ?? Date()
     var body: some View {
         let live = LiveCenter.shared
