@@ -59,11 +59,15 @@ cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
 echo "==> App Intents metadata"
 if xcrun --find appintentsmetadataprocessor >/dev/null 2>&1; then
+  # Newer Xcodes ask for their own build number. Without this data the app still works:
+  # only the ready-made Shortcuts actions go missing, so a failure here doesn't stop the build.
   xcrun appintentsmetadataprocessor --module-name Veylit --platform-family macOS \
+    --xcode-version "$(xcodebuild -version | awk '/Build version/ {print $3}')" \
     --deployment-target 14.0 --target-triple arm64-apple-macosx14.0 \
     --sdk-root "$(xcrun --show-sdk-path)" --toolchain-dir "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain" \
     --binary-file "$APP/Contents/MacOS/Veylit" --output "$APP/Contents/Resources" \
-    --source-files "$ROOT"/src/*.swift
+    --source-files "$ROOT"/src/*.swift \
+    || echo "warning: no App Intents metadata. The app's links still work in Shortcuts."
 else
   echo "Native App Intents discovery requires full Xcode. veylit:// Shortcuts actions remain available."
 fi
