@@ -173,7 +173,8 @@ final class BrainModel {
         var parts = URLComponents(string: "https://claude.ai/new")
         parts?.queryItems = [URLQueryItem(name: "q", value: String(text.prefix(2000)))]
         // URLQueryItem leaves "+" alone, and a web page reads it as a space.
-        parts?.percentEncodedQuery = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let query = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        parts?.percentEncodedQuery = query
         return parts?.url
     }
 
