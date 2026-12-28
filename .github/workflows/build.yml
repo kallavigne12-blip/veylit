@@ -45,5 +45,5 @@ jobs:
           path: out/*.dmg
           if-no-files-found: error
           retention-days: 30
-      - name: Check the new tabs
-        run: ONLY=BrainTests ./scripts/test.sh
+      - name: Check what we added
+        run: ONLY="BrainTests ReachTests" ./scripts/test.sh

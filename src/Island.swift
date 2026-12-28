@@ -90,6 +90,8 @@ final class IslandController {
     private var scrollX: CGFloat = 0
     private var scrollY: CGFloat = 0
     private var scrollConsumed = false
+    private var followed: UInt32?
+    private var followWork: DispatchWorkItem?
 
     init() {
         screen = NSScreen.main ?? NSScreen.screens[0]
@@ -128,12 +130,39 @@ final class IslandController {
 
     private func chosenScreen() -> NSScreen {
         let preferred = P.preferredDisplay
+        if P.followsPointer {
+            if let followed, let match = NSScreen.screens.first(where: { Self.displayID($0) == followed }) { return match }
+            if let here = Self.pointerScreen { return here }
+        }
         if let match = NSScreen.screens.first(where: { String(Self.displayID($0)) == preferred }) { return match }
         return NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens[0]
     }
 
     static func displayID(_ screen: NSScreen) -> UInt32 {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+
+    static var pointerScreen: NSScreen? {
+        let screens = NSScreen.screens
+        return Reach.screen(at: NSEvent.mouseLocation, in: screens.map(\.frame)).map { screens[$0] }
+    }
+
+    /// Moves a closed island to the screen the pointer is on, if that's what was chosen in Settings.
+    private func followPointer() {
+        followWork?.cancel(); followWork = nil
+        guard P.followsPointer, !locked, model.mode != .expanded, !model.dropTargeted, NSEvent.pressedMouseButtons == 0,
+              let here = Self.pointerScreen, Self.displayID(here) != Self.displayID(screen) else { return }
+        followed = Self.displayID(here)
+        layout()
+        scheduleFullscreenCheck()
+    }
+
+    /// Waits for the pointer to settle first. One check is enough: it looks at where the pointer is by then.
+    private func considerFollowing(_ p: CGPoint) {
+        guard followWork == nil, !NSMouseInRect(p, screen.frame, false), P.followsPointer else { return }
+        let work = DispatchWorkItem { MainActor.assumeIsolated { IslandController.shared?.followPointer() } }
+        followWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Reach.settle, execute: work)
     }
 
     func layout() {
@@ -219,7 +248,9 @@ final class IslandController {
         LivingLight.shared.failsafe()
         guard !locked else { return }
         let p = NSEvent.mouseLocation
-        let nowInside = Self.isInside(p, pill: pillRect, screenTop: screen.frame.maxY)
+        considerFollowing(p)
+        let nowInside = Reach.takesPointer(near: Self.isInside(p, pill: pillRect, screenTop: screen.frame.maxY),
+                                           open: model.mode == .expanded, clickThrough: P.clickThrough, dragging: NSEvent.pressedMouseButtons != 0)
         if fullscreen && !P.alwaysVisible {
             let reveal = nowInside || model.mode == .expanded || (screen.frame.contains(p) && p.y >= screen.frame.maxY - 2)
             setFullscreenHidden(!reveal)
@@ -273,6 +304,7 @@ final class IslandController {
     func expand(pinned: Bool) {
         guard !locked else { return }
         collapseWork?.cancel()
+        followPointer()
         if model.mode != .expanded {
             // Open on whatever matters right now, unless the person just picked a tab.
             if !model.userChoseTab {

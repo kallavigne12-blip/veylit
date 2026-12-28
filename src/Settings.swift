@@ -164,6 +164,7 @@ private struct GeneralPane: View {
             Section("Display") {
                 Picker("Show the island on", selection: $display) {
                     Text("Automatic (built-in display)").tag("automatic")
+                    Text("The screen I'm using").tag(P.pointerDisplay)
                     ForEach(NSScreen.screens, id: \.self) { screen in
                         Text(screen.localizedName).tag(String(IslandController.displayID(screen)))
                     }
@@ -178,6 +179,7 @@ private struct GeneralPane: View {
                 LabeledContent("Undo the last thing you closed or moved") { Text("⌃⌥Z").monospaced() }
                 LabeledContent("Floating note") { Text("⌃⌥N").monospaced() }
                 LabeledContent("Privacy mode") { Text("⌃⌥P").monospaced() }
+                LabeledContent("Ask Claude") { Text("⌃⌥A").monospaced() }
             }
         }
         .formStyle(.grouped)
@@ -188,6 +190,7 @@ private struct GeneralPane: View {
 
 private struct IslandPane: View {
     @AppStorage("hoverExpand") private var hover = true
+    @AppStorage("clickThrough") private var clickThrough = false
     @AppStorage("idleClock") private var clock = false
     @AppStorage("trackPeek") private var peek = true
     @AppStorage("gestures") private var gestures = true
@@ -248,6 +251,13 @@ private struct IslandPane: View {
                 Picker("Open it by", selection: $hover) {
                     Text("Resting the pointer on it").tag(true)
                     Text("Clicking it").tag(false)
+                }
+                .disabled(clickThrough)
+                Toggle(isOn: $clickThrough) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Let clicks pass through while it's closed")
+                        Text("Open it with ⌃⌥Space instead. You can still drop files on it.").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Toggle("Peek when a new song starts", isOn: $peek)
                 Toggle("Two-finger swipes (skip songs, open, close)", isOn: $gestures)
