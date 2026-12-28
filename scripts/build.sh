@@ -27,13 +27,16 @@ cp -R "$ADAPTER/build/MediaRemoteAdapter.framework" "$STAGE_ADAPTER/"
 cp "$ADAPTER/build/MediaRemoteAdapterTestClient" "$STAGE_ADAPTER/"
 
 echo "==> Compiling Swift"
-for ARCH in arm64 x86_64; do
-  swiftc -O -swift-version 5 -module-name Veylit \
+# ARCHS="arm64" builds for this kind of Mac alone. SWIFT_OPT="-Onone" skips optimising, which some compilers get stuck on.
+SLICES=()
+for ARCH in ${=ARCHS:-arm64 x86_64}; do
+  swiftc ${=SWIFT_OPT:--O} -swift-version 5 -module-name Veylit \
     -target "$ARCH-apple-macosx14.0" \
     -o "$BUILD/Veylit-$ARCH" "$ROOT"/src/*.swift
   strip -STx "$BUILD/Veylit-$ARCH"   # debug names only; takes about 2 MB off the download
+  SLICES+=("$BUILD/Veylit-$ARCH")
 done
-lipo -create "$BUILD/Veylit-arm64" "$BUILD/Veylit-x86_64" -output "$APP/Contents/MacOS/Veylit"
+lipo -create "${SLICES[@]}" -output "$APP/Contents/MacOS/Veylit"
 
 echo "==> Generating app icon"
 ICONSET="$BUILD/AppIcon.iconset"
