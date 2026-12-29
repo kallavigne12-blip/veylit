@@ -119,7 +119,8 @@ final class StandIn: URLProtocol {
     let cards = [TrelloClient.Card(id: "c1", name: "A", due: "2027-01-12T22:00:00.000Z"), TrelloClient.Card(id: "c2", name: "B", due: "2027-01-20T14:00:00.000Z"), TrelloClient.Card(id: "c3", name: "C", due: nil)]
     let moved = CardEvent.moved(links, cards, calendar: calendar)
     check(moved.count == 1 && moved[0].link.card == "c2" && moved[0].day == day(20), "an event moves only when its card changes day")
-    check(CardEvent.summary([exam], events: 1, withoutEvent: 0) == "Added to ÉVALUATIONS, with a calendar event", "says what it did")
+    check(CardEvent.summary([exam]) == "Added to ÉVALUATIONS. Your calendar gets it once you check it", "says the calendar waits")
+    check(CardCheck.summary(corrected: 1, events: 1, withoutEvent: 0) == "Checked, and 1 card corrected. 1 evaluation is in your calendar", "says what the check did")
 }
 
 Task { @MainActor in

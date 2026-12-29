@@ -38,11 +38,9 @@ struct CardEvent: Codable, Equatable, Sendable {
         }
     }
 
-    static func summary(_ cards: [CardDraft], events: Int, withoutEvent: Int) -> String {
-        var s = cards.count == 1 ? "Added to \(cards[0].list.name)" : "\(cards.count) cards added"
-        if events > 0 { s += events == 1 ? ", with a calendar event" : ", with \(events) calendar events" }
-        if withoutEvent > 0 { s += ". Not in your calendar yet: connect it in Settings" }
-        return s
+    static func summary(_ cards: [CardDraft]) -> String {
+        let s = cards.count == 1 ? "Added to \(cards[0].list.name)" : "\(cards.count) cards added"
+        return s + (cards.contains { $0.list == .evaluations } ? ". Your calendar gets it once you check it" : "")
     }
 }
 

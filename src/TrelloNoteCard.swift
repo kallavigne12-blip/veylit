@@ -61,7 +61,7 @@ struct TrelloNoteCard: View {
                     VStack(spacing: 0) {
                         ForEach(note.drafts.indices, id: \.self) { i in
                             if note.drafts.indices.contains(i) {
-                                CardLine(card: note.drafts[i], urgent: note.asksForDate) { note.change(i, to: $0) }
+                                CardLine(card: note.drafts[i]) { note.change(i, to: $0) }
                             }
                         }
                     }
@@ -111,7 +111,7 @@ struct TrelloNoteCard: View {
             .frame(height: CGFloat(max(1, min(Self.rows, note.added.count))) * Self.checkRow)
             .padding(.bottom, Space.s)
             HStack(spacing: Space.s) {
-                NoteStatus(quiet: "Fix what's wrong here. Trello and your calendar follow.")
+                NoteStatus(quiet: "Evaluations go in your calendar when you press All good.")
                 Spacer(minLength: 0)
                 Button("Later") { note.postponeCheck() }.buttonStyle(ChipButtonStyle())
                 Button("All good  ⌘↩") { note.finishCheck() }
@@ -209,6 +209,11 @@ private struct CheckRow: View {
                 .disabled(off)
             HStack(spacing: Space.s) {
                 Text("You wrote: \(one.card.words)").font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).truncationMode(.tail).help(one.card.words)
+                if !one.filled.isEmpty {
+                    let added = "AI added: " + CardFill.summary(one.filled)
+                    Label(added, systemImage: "sparkles").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.focus)
+                        .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(added)
+                }
                 Spacer(minLength: 0)
                 Image(systemName: "mappin").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.quaternary)
                 TextField("No room", text: Binding(get: { card.place ?? "" }, set: { text in
@@ -246,7 +251,7 @@ private struct NoteFoot: View {
                 Button("Connect Trello…") { AppDelegate.shared?.openSettings(pane: .notes) }.buttonStyle(ChipButtonStyle(tinted: Ink.focus))
             } else if !note.canUndo || !note.drafts.isEmpty {
                 Button(note.drafts.count > 1 ? "Create \(note.drafts.count) cards  ⌘↩" : "Create card  ⌘↩") { note.send() }
-                    .buttonStyle(ChipButtonStyle(prominent: note.canSend && !note.missingDate, tint: Ink.focus))
+                    .buttonStyle(ChipButtonStyle(prominent: note.canSend, tint: Ink.focus))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!note.canSend)
             }
@@ -257,7 +262,7 @@ private struct NoteFoot: View {
     private func hint(_ note: TrelloNoteModel) -> String {
         guard note.drafts.contains(where: { $0.list == .evaluations }) else { return "Each thing you write becomes a card." }
         guard let name = note.calendarName else { return "Your calendar isn't connected, so only Trello gets it." }
-        return "Also goes in your calendar: \(name)"
+        return "Goes in your calendar, \(name), once you check it."
     }
 }
 
@@ -268,7 +273,7 @@ private struct NoteStatus: View {
     var body: some View {
         let note = TrelloNoteModel.shared
         HStack(spacing: Space.s) {
-            if note.asksForDate { line("When is it? Add the date first.", Ink.alarm) } else { progress(note.phase) }
+            if note.asksForDate { line("When is it? An evaluation needs a date.", Ink.alarm) } else { progress(note.phase) }
         }
     }
 
@@ -296,6 +301,8 @@ private struct NoteStatus: View {
 struct TrelloSettings: View {
     @AppStorage("noteCalendar") private var calendar = ""
     @AppStorage("noteCheck") private var check = true
+    @AppStorage("noteFill") private var fill = true
+    @AppStorage("noteFillMail") private var mail = true
     @AppStorage("noteCheckMinute") private var minute = CardCheck.usualMinute
     @State private var key = ""
     @State private var token = ""
@@ -347,10 +354,24 @@ struct TrelloSettings: View {
                     note.courses = new.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 }
         } footer: {
-            Text("Evaluations also go in this calendar as all-day events, with a reminder one week before. A course name alone is enough to send a card to SCHOOL, and new ones are added when you write an exam.")
+            Text("Once you check them, evaluations go in this calendar as all-day events, with a reminder one week before. A course name alone is enough to send a card to SCHOOL, and new ones are added when you write an exam.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { note.lookAtCalendar() }
+
+        Section {
+            Toggle("Let Claude fill in what's missing", isOn: $fill)
+            if fill {
+                Toggle("Look in Gmail too", isOn: $mail)
+                LabeledContent("Claude Code") {
+                    if TrelloNoteModel.program != nil { Text("Installed").foregroundStyle(.secondary) }
+                    else if let page = URL(string: "https://code.claude.com/docs/en/setup") { Link("Install…", destination: page) }
+                }
+            }
+        } footer: {
+            Text("After a card is made, Claude looks for a missing date, time or room in your next eight weeks of events, your Trello cards and your mail. It never changes what you wrote. It uses your Claude plan through Claude Code, so your note, those events, those cards and the mail it opens are sent to Claude. In Gmail it can only search and read, through the Gmail connector of your Claude account.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
 
         Section {
             Toggle("Check the day's new cards", isOn: $check)
@@ -363,7 +384,7 @@ struct TrelloSettings: View {
                 }), displayedComponents: .hourAndMinute)
             }
         } footer: {
-            Text("Once a day, the island shows the cards your notes made, beside the words you wrote. You can fix a list, date, title or room there, and Trello and your calendar follow.")
+            Text("Once a day, the island shows the cards your notes made, beside the words you wrote. You can fix a list, date, title or room there, and Trello follows. Evaluations go in your calendar only once you check them, so with this off, press Check in the note yourself.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -71,6 +71,15 @@ enum CardCalendar {
         return google.first { $0.title.contains("@") || $0.title == $0.source?.title } ?? google.first ?? store.defaultCalendarForNewEvents
     }
 
+    /// What the AI can look through: the next eight weeks, without guests or descriptions.
+    static func clues(now: Date = Date()) -> [CardClue] {
+        guard allowed, let end = Calendar.current.date(byAdding: .day, value: 56, to: now) else { return [] }
+        let range = store.predicateForEvents(withStart: Calendar.current.startOfDay(for: now), end: end, calendars: nil)
+        return store.events(matching: range).sorted { $0.startDate < $1.startDate }.prefix(250).map {
+            CardClue.event($0.title ?? "", start: $0.startDate, end: $0.endDate, allDay: $0.isAllDay, place: $0.location)
+        }
+    }
+
     static func add(_ card: CardDraft, on day: Date, link: String?) throws -> String {
         guard let calendar = target else { throw CocoaError(.featureUnsupported) }
         let event = EKEvent(eventStore: store)
@@ -145,7 +154,7 @@ final class TrelloNoteModel {
     var text = "" { didSet { if text != oldValue { reread() } } }
     private(set) var drafts: [CardDraft] = []
     private(set) var phase = Phase.writing
-    /// True once Command + Return was pressed with a date missing, so the card asks for it.
+    /// True when the check was confirmed with a date missing, so the card asks for it.
     private(set) var asksForDate = false
     /// Cards nobody has checked yet, as they are in Trello.
     private(set) var added: [AddedCard] = []
@@ -164,13 +173,12 @@ final class TrelloNoteModel {
 
     @ObservationIgnored private var changes: [Int: Change] = [:]
     @ObservationIgnored private var keys: TrelloKeys?
-    @ObservationIgnored private var lastSent: (text: String, cards: [String], events: [CardEvent])?
+    @ObservationIgnored private var lastSent: (text: String, cards: [String])?
     @ObservationIgnored private var sentCount = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var following = false
 
     var connected: Bool { board != nil }
-    var missingDate: Bool { drafts.contains(where: \.needsDate) }
     var canSend: Bool { connected && !drafts.isEmpty && phase != .sending }
     /// A check was asked for, and not done or put off yet.
     private(set) var asked = P.bool("noteCheckWaits", false) { didSet { P.set(asked, "noteCheckWaits") } }
@@ -188,7 +196,7 @@ final class TrelloNoteModel {
         if let data = try? Data(contentsOf: Self.file) { links = (try? JSONDecoder().decode([CardEvent].self, from: data)) ?? [] }
         if let data = try? Data(contentsOf: Self.addedFile) { added = (try? JSONDecoder().decode([AddedCard].self, from: data)) ?? [] }
         text = P.defaults.string(forKey: "noteText") ?? ""
-        let t = Timer(timeInterval: 300, repeats: true) { _ in MainActor.assumeIsolated { TrelloNoteModel.shared.follow(); TrelloNoteModel.shared.askForCheck() } }
+        let t = Timer(timeInterval: 300, repeats: true) { _ in MainActor.assumeIsolated { TrelloNoteModel.shared.follow(); TrelloNoteModel.shared.fillBlanks(); TrelloNoteModel.shared.askForCheck() } }
         t.tolerance = 60
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -232,7 +240,6 @@ final class TrelloNoteModel {
         if new.place != old.place { c.place = new.place }
         changes[i] = c
         drafts[i] = new
-        if !missingDate { asksForDate = false }
     }
 
     // MARK: sending
@@ -246,7 +253,6 @@ final class TrelloNoteModel {
         guard canSend, let board else { return }
         let wanted = drafts.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !wanted.isEmpty else { return }
-        guard !missingDate else { asksForDate = true; haptic(.generic); return }
         guard let client = client() else { phase = .failed(TrelloProblem.refused.text); return }
         let note = text
         phase = .sending
@@ -269,22 +275,15 @@ final class TrelloNoteModel {
             return
         }
 
-        var events: [CardEvent] = [], withoutEvent = 0
-        for one in made where one.draft.list == .evaluations {
-            guard let date = one.draft.date else { continue }
-            if CardCalendar.allowed, let id = try? CardCalendar.add(one.draft, on: date, link: one.card.url) {
-                events.append(CardEvent(card: one.card.id, event: id, title: one.draft.title, day: Calendar.current.startOfDay(for: date)))
-            } else { withoutEvent += 1 }
-        }
-        if !events.isEmpty { setLinks(links + events) }
         learn(from: wanted)
         setAdded(added + made.map { AddedCard(id: $0.card.id, url: $0.card.url, added: Date(), card: $0.draft) })
 
-        lastSent = (text: note, cards: made.map { $0.card.id }, events: events)
+        lastSent = (text: note, cards: made.map { $0.card.id })
         changes = [:]
         // Keep anything typed while the cards were on their way.
         if text == note { text = "" } else if text.hasPrefix(note) { text = String(text.dropFirst(note.count)) }
-        say(CardEvent.summary(wanted, events: events.count, withoutEvent: withoutEvent))
+        say(CardEvent.summary(wanted))
+        fillBlanks()
     }
 
     /// Shows what was done for a few seconds. Undo goes away with it.
@@ -311,9 +310,9 @@ final class TrelloNoteModel {
         Task {
             var failed = 0
             for card in last.cards { do { try await client.delete(card) } catch { failed += 1 } }
-            for event in last.events { CardCalendar.remove(event) }
-            let gone = Set(last.events.map(\.card))
-            if !gone.isEmpty { setLinks(links.filter { !gone.contains($0.card) }) }
+            // An event exists only if the card was checked in the meantime.
+            for link in links where last.cards.contains(link.card) { CardCalendar.remove(link) }
+            setLinks(links.filter { !last.cards.contains($0.card) })
             setAdded(added.filter { !last.cards.contains($0.id) })
             text = text.isEmpty ? last.text : last.text + "\n" + text
             phase = failed == 0 ? .writing : .failed("\(failed) of the cards couldn't be removed. Check Trello.")
@@ -328,6 +327,47 @@ final class TrelloNoteModel {
             if !known.contains(where: { $0.caseInsensitiveCompare(course) == .orderedSame }) { known.append(course) }
         }
         if known != courses { P.set(known, "noteCourses") }
+    }
+
+    // MARK: the AI
+
+    /// What Settings says about it.
+    static var program: String? { CardFill.program() }
+    @ObservationIgnored private var filling = false
+
+    /// Asks Claude for what the notes left out. The cards are in Trello already, so nothing waits for this.
+    func fillBlanks() {
+        guard P.bool("noteFill", true), !filling, let board, let program = Self.program else { return }
+        let waiting = added.filter { !$0.fillDone && $0.tries < 3 && !CardFill.missing($0.card).isEmpty }.prefix(10).map { $0 }
+        guard !waiting.isEmpty, let client = client() else { return }
+        filling = true
+        let ids = Set(waiting.map(\.id))
+        Task {
+            defer { filling = false }
+            guard let cards = try? await client.cards(on: board.id) else { return }
+            setAdded(added.map { var one = $0; if ids.contains(one.id) { one.tries += 1 }; return one })
+            let clues = CardCalendar.clues() + cards.filter { !ids.contains($0.id) }.suffix(100).map { CardClue.card($0) }
+            guard let answers = await CardFill.ask(CardFill.question(waiting.map(\.card), clues: clues, now: Date()), program: program, mail: P.bool("noteFillMail", true)) else { return }
+            // It took a while: start from what the cards say now.
+            guard phase != .sending, let fresh = try? await client.cards(on: board.id), phase != .sending else { return }
+            let now = CardCheck.refreshed(added, fresh, on: board)
+            for (i, asked) in waiting.enumerated() {
+                guard var one = now.first(where: { $0.id == asked.id }) else { continue }
+                let old = one.card
+                if let answer = answers.first(where: { $0.card == i + 1 }) {
+                    let (new, filled) = CardFill.apply(answer, to: old, clues: clues, now: Date())
+                    if !filled.isEmpty {
+                        guard (try? await client.update(one.id, from: old, to: new, more: one.more, on: board)) != nil else { continue }
+                        one.card = new
+                        one.filled = filled
+                        // Corrections in progress win over the AI.
+                        if let mine = fixed[one.id] { fixed[one.id] = CardFill.apply(answer, to: mine, clues: clues, now: Date()).0 }
+                    }
+                }
+                one.fillDone = true
+                setAdded(added.map { $0.id == one.id ? one : $0 })
+            }
+        }
     }
 
     // MARK: the evening check
@@ -349,7 +389,7 @@ final class TrelloNoteModel {
         guard CardCheck.isDue(added, now: Date(), last: last, minute: minute) else { return }
         P.set(Date(), "noteChecked")
         asked = true
-        LiveCenter.shared.post(title: CardCheck.title(added.count), detail: "See if the lists, dates and rooms are right.", kind: "cards")
+        LiveCenter.shared.post(title: CardCheck.title(added.count), detail: "Evaluations go in your calendar once you check them.", kind: "cards")
     }
 
     /// Reads the cards again, so the check shows what is in Trello and not what we remember.
@@ -379,25 +419,29 @@ final class TrelloNoteModel {
     func finishCheck() {
         guard let board, phase != .sending else { return }
         let all = added
-        guard !all.contains(where: { !dropped.contains($0.id) && !$0.elsewhere && checked($0).needsDate }) else { asksForDate = true; haptic(.generic); return }
         guard let client = client() else { phase = .failed(TrelloProblem.refused.text); return }
         phase = .sending
         Task {
-            var done: Set<String> = [], corrected = 0, why: String?
+            var done: Set<String> = [], corrected = 0, events = 0, withoutEvent = 0, undated = false, why: String?
             for one in all {
                 let new = checked(one)
+                // It stays in the check until it has a date.
+                if !dropped.contains(one.id), !one.elsewhere, new.needsDate { undated = true; continue }
                 do {
                     if dropped.contains(one.id) {
                         try await client.archive(one.id)
                         matchEvent(one, nil)
                         corrected += 1
-                    } else if new != one.card {
-                        try await client.update(one.id, from: one.card, to: new, more: one.more, on: board)
+                    } else {
+                        if new != one.card {
+                            try await client.update(one.id, from: one.card, to: new, more: one.more, on: board)
+                            corrected += 1
+                        }
+                        // Evaluations go in the calendar here, and nowhere else.
                         matchEvent(one, new)
-                        corrected += 1
-                    } else if (new.list == .evaluations) != links.contains(where: { $0.card == one.id }) {
-                        // You moved it in Trello, so the calendar has to catch up.
-                        matchEvent(one, new)
+                        if new.list == .evaluations, let date = new.date, date >= Calendar.current.startOfDay(for: Date()) {
+                            if links.contains(where: { $0.card == one.id }) { events += 1 } else { withoutEvent += 1 }
+                        }
                     }
                     done.insert(one.id)
                 } catch { why = (error as? TrelloProblem)?.text ?? "Trello sent an answer that can't be read." }
@@ -407,9 +451,10 @@ final class TrelloNoteModel {
             fixed = fixed.filter { !done.contains($0.key) }
             dropped.subtract(done)
             if let why { phase = .failed(why); return }
+            if undated { phase = .writing; asksForDate = true; haptic(.generic); return }
             lastSent = nil
             withAnimation(Motion.pick(Motion.morph)) { checking = false }
-            say(corrected == 0 ? "All checked" : (corrected == 1 ? "Checked, and 1 card corrected" : "Checked, and \(corrected) cards corrected"))
+            say(CardCheck.summary(corrected: corrected, events: events, withoutEvent: withoutEvent))
         }
     }
 

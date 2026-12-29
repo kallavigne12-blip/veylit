@@ -15,6 +15,11 @@ struct AddedCard: Codable, Equatable, Identifiable, Sendable {
     var elsewhere = false
     /// What Trello's description says under the room.
     var more = ""
+    /// What the AI added, and where it found it.
+    var filled: [CardBlank] = []
+    /// How often the AI was asked. It stops at three.
+    var tries = 0
+    var fillDone = false
 }
 
 enum CardCheck {
@@ -64,6 +69,14 @@ enum CardCheck {
         let first = lines.first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
         guard !first.isEmpty, first.count <= 40 else { return (nil, desc) }
         return (first, lines.count > 1 ? String(lines[1]) : "")
+    }
+
+    /// What the check did, for the line under the note.
+    static func summary(corrected: Int, events: Int, withoutEvent: Int) -> String {
+        var s = corrected == 0 ? "All checked" : (corrected == 1 ? "Checked, and 1 card corrected" : "Checked, and \(corrected) cards corrected")
+        if events > 0 { s += events == 1 ? ". 1 evaluation is in your calendar" : ". \(events) evaluations are in your calendar" }
+        if withoutEvent > 0 { s += ". Not in your calendar: connect it in Settings" }
+        return s
     }
 
     static func title(_ count: Int) -> String { count == 1 ? "1 new card to check" : "\(count) new cards to check" }
