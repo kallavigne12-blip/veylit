@@ -31,6 +31,8 @@ struct ReadCard: Codable, Equatable, Sendable {
     var classTitle: String?
     /// The email an answer came from.
     var mail: String?
+    /// Gmail was wanted, but Claude Code couldn't reach it.
+    var noMail: Bool?
 }
 
 /// A note you sent. It is saved, so quitting doesn't lose it.
@@ -179,7 +181,7 @@ enum CardFill {
     private struct Envelope: Decodable { var is_error: Bool?; var structured_output: Answers? }
 
     static func read(_ data: Data) -> [Answer]? {
-        // With pictures, Claude Code prints one JSON per line, and the answer is the last result.
+        // With mail or pictures, Claude Code prints one JSON per line, and the answer is the last result.
         let lines = [data] + data.split(separator: UInt8(ascii: "\n")).reversed()
         guard let all = lines.lazy.compactMap({ try? JSONDecoder().decode(Envelope.self, from: $0) }).first(where: { $0.is_error != nil }), all.is_error == false else { return nil }
         return all.structured_output?.cards
@@ -297,13 +299,35 @@ enum CardFill {
     /// All Claude may do in Gmail, through the person's own Gmail connection on claude.ai.
     static let mailTools = ["search_threads", "get_thread", "get_message"].map { "mcp__claude_ai_Gmail__" + $0 }
 
+    /// Everything that isn't allowed is refused anyway. These are taken away too, so Claude never even sees them.
+    static let neverTools = ["send_message", "reply", "forward", "create_draft", "update_draft", "delete_draft", "trash_message", "trash_thread", "mark_message_spam", "mark_thread_spam"].map { "mcp__claude_ai_Gmail__" + $0 }
+
+    /// With mail or pictures, Claude Code prints one JSON per line. The first one says which tools it has.
     static func arguments(mail: Bool, pictures: Bool = false) -> [String] {
-        let base = ["-p", "--model", "opus", "--effort", "low", "--output-format", pictures ? "stream-json" : "json", "--json-schema", schema, "--system-prompt", rules,
+        let base = ["-p", "--model", "opus", "--effort", "low", "--output-format", mail || pictures ? "stream-json" : "json", "--json-schema", schema, "--system-prompt", rules,
                             "--tools", "", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
                     // Anything that isn't allowed below is refused.
                     "--permission-mode", "dontAsk"]
-        return base + (pictures ? ["--input-format", "stream-json", "--verbose"] : []) + (mail ? ["--max-turns", "12", "--allowedTools", mailTools.joined(separator: ",")] : ["--strict-mcp-config"])
+        return base + (mail || pictures ? ["--verbose"] : []) + (pictures ? ["--input-format", "stream-json"] : [])
+            + (mail ? ["--max-turns", "12", "--allowedTools", mailTools.joined(separator: ","), "--disallowedTools", neverTools.joined(separator: ",")] : ["--strict-mcp-config"])
     }
+
+    /// What Claude Code finds around it when it starts.
+    static func surroundings(_ env: [String: String], mail: Bool) -> [String: String] {
+        var env = env
+        // The person's plan pays for this, not a key that happens to be around.
+        env["ANTHROPIC_API_KEY"] = nil
+        // A Homebrew or npm copy needs node, which apps don't see.
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        // By itself it can start answering before Gmail is there, and then it never looks.
+        if mail { env["MCP_CONNECTION_NONBLOCKING"] = "0"; env["MCP_CONNECT_TIMEOUT_MS"] = "10000" }
+        return env
+    }
+
+    struct Reply { var answers: [Answer], sawMail: Bool }
+
+    /// Whether Gmail was among the tools, from what Claude Code printed.
+    static func sawMail(_ data: Data) -> Bool { data.range(of: Data("\"\(mailTools[0])\"".utf8)) != nil }
 
     /// The question alone, or with its pictures in one line of JSON.
     static func message(_ question: String, _ pictures: [Data]) -> Data {
@@ -315,19 +339,14 @@ enum CardFill {
     }
 
     /// Nil when Claude can't be asked or doesn't answer in time. The question goes through a pipe, so other apps can't read it.
-    static func ask(_ question: String, program: String, mail: Bool = false, pictures: [Data] = [], seconds: Double = 120) async -> [Answer]? {
+    static func ask(_ question: String, program: String, mail: Bool = false, pictures: [Data] = [], seconds: Double = 120) async -> Reply? {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .utility).async {
                 let p = Process(), into = Pipe(), out = Pipe()
                 p.executableURL = URL(fileURLWithPath: program)
                 p.arguments = arguments(mail: mail, pictures: !pictures.isEmpty)
                 p.currentDirectoryURL = FileManager.default.temporaryDirectory
-                var env = ProcessInfo.processInfo.environment
-                // The person's plan pays for this, not a key that happens to be around.
-                env["ANTHROPIC_API_KEY"] = nil
-                // A Homebrew or npm copy needs node, which apps don't see.
-                env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
-                p.environment = env
+                p.environment = surroundings(ProcessInfo.processInfo.environment, mail: mail)
                 p.standardInput = into; p.standardOutput = out; p.standardError = FileHandle.nullDevice
                 do { try p.run() } catch { return done.resume(returning: nil) }
                 let stop = DispatchWorkItem {
@@ -342,7 +361,7 @@ enum CardFill {
                 let data = out.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
                 stop.cancel()
-                done.resume(returning: p.terminationStatus == 0 ? read(data) : nil)
+                done.resume(returning: p.terminationStatus == 0 ? read(data).map { Reply(answers: $0, sawMail: sawMail(data)) } : nil)
             }
         }
     }

@@ -218,11 +218,13 @@ private struct CheckRow: View {
                     Label(doubt, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.alarm)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(doubt)
                 } else if !one.filled.isEmpty {
-                    let added = CardFill.summary(one.filled)
+                    let added = CardFill.summary(one.filled) + (one.noMail == true ? ". Gmail wasn't checked" : "")
                     Label(added, systemImage: "sparkles").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.focus)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(added)
                 } else if !one.seen, P.bool("noteFill", true) {
                     Text("AI didn't check this one").font(.system(size: 11.5)).foregroundStyle(Ink.alarm).lineLimit(1).fixedSize()
+                } else if one.noMail == true {
+                    Text("Gmail wasn't checked").font(.system(size: 11.5)).foregroundStyle(Ink.alarm).lineLimit(1).fixedSize()
                 }
                 Spacer(minLength: 0)
                 if let mail = one.mail, let url = URL(string: mail) {

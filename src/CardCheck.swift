@@ -24,6 +24,8 @@ struct AddedCard: Codable, Equatable, Identifiable, Sendable {
     var moreBefore = ""
     /// The email an answer came from.
     var mail: String?
+    /// Gmail was wanted, but Claude Code couldn't reach it.
+    var noMail: Bool?
     /// The course's regular class in the calendar.
     var classTitle: String?
 }

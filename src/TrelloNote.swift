@@ -357,7 +357,7 @@ final class TrelloNoteModel {
                     var old = CardCheck.draft(same, on: board)
                     let before = old.card
                     (old.card, old.filled) = CardMatch.merge(one.card, into: before, filled: one.filled)
-                    old.before = before; old.moreBefore = old.more; old.mail = one.mail
+                    old.before = before; old.moreBefore = old.more; old.mail = one.mail; old.noMail = one.noMail
                     old.more = CardFill.withLink(old.more, one.mail)
                     old.seen = one.seen; old.classTitle = one.classTitle
                     do {
@@ -370,7 +370,7 @@ final class TrelloNoteModel {
                 }
                 let more = CardFill.withLink("", one.mail)
                 let card = try await client.create(one.card, more: more, on: board)
-                made.append(AddedCard(id: card.id, url: card.url, added: Date(), card: one.card, more: more, filled: one.filled, seen: one.seen, mail: one.mail, classTitle: one.classTitle))
+                made.append(AddedCard(id: card.id, url: card.url, added: Date(), card: one.card, more: more, filled: one.filled, seen: one.seen, mail: one.mail, noMail: one.noMail, classTitle: one.classTitle))
             }
         } catch {
             // All or nothing: a second try mustn't make the first cards twice.
@@ -465,16 +465,19 @@ final class TrelloNoteModel {
         let clues = CardCalendar.clues() + cards.suffix(200).map { CardClue.card($0) }
         let images = note.pictures.compactMap(NotePictures.data)
         let question = CardFill.question(note.cards.map(\.card), note: note.text, clues: clues, lessons: lessons, now: Date())
-        guard let answers = await CardFill.ask(question, program: program, mail: P.bool("noteFillMail", true), pictures: images) else {
+        let wantsMail = P.bool("noteFillMail", true)
+        guard let reply = await CardFill.ask(question, program: program, mail: wantsMail, pictures: images) else {
             new.ready = note.pictures.isEmpty
             return new
         }
+        let answers = reply.answers
         for i in new.cards.indices {
             guard let answer = answers.first(where: { $0.card == i + 1 }) else { continue }
             let (card, filled) = CardFill.apply(answer, to: new.cards[i].card, clues: clues, now: Date())
             new.cards[i] = CardFill.finish(answer, card, filled, clues: clues)
         }
         if !images.isEmpty { new.cards += CardFill.pictured(answers, clues: clues, now: Date()) }
+        if wantsMail, !reply.sawMail { for i in new.cards.indices { new.cards[i].noMail = true } }
         return new
     }
 
