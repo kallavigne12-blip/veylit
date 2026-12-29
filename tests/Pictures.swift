@@ -93,7 +93,8 @@ func draw() {
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { print("FAIL: \(name)"); continue }
         host.cacheDisplay(in: host.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
-        print("\(name): \(Int(host.bounds.width)) x \(Int(host.bounds.height))")
+        // Two widgets with two stories each, the calendar, the bar and five rows.
+        print("\(name): \(Int(host.bounds.width)) x \(Int(host.bounds.height)), \(LockSky.shared.spots.count == 13 ? "13 places to click" : "FAIL: \(LockSky.shared.spots)")")
     }
     try? FileManager.default.removeItem(at: P.supportRoot!)
     print("Pictures are in \(folder.path)")

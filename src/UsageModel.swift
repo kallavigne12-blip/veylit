@@ -116,6 +116,14 @@ struct UsageDots: View {
             }
             .frame(width: Self.width, height: first + step * CGFloat(lines.count - 1) + dot, alignment: .topLeading)
             .shadow(color: Color(red: 0.03, green: 0.05, blue: 0.13).opacity(0.35), radius: 2, y: 1)
+            // The bar opens your limits, and each row what it stands for.
+            .overlay(alignment: .topLeading) {
+                Color.clear.frame(width: Self.width + 12, height: 22).opens(.limits(), radius: 7).offset(x: -6, y: (tall - 22) / 2)
+                ForEach(Array(m.rows.enumerated()), id: \.element.key) { r, row in
+                    Color.clear.frame(width: Self.width + 12, height: step).opens(.usage(row.key), radius: step / 2)
+                        .offset(x: -6, y: first + step * CGFloat(r) - (step - dot) / 2)
+                }
+            }
             .accessibilityHidden(true)
         }
     }

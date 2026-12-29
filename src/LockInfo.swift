@@ -57,7 +57,7 @@ struct LockWeather: Equatable, Sendable {
 
 struct LockCity: Equatable, Sendable {
     var name: String, latitude: Double, longitude: Double
-    static let toronto = LockCity(name: "Toronto", latitude: 43.65, longitude: -79.38)
+    static let montreal = LockCity(name: "Montreal", latitude: 45.51, longitude: -73.59)
 
     static func search(_ name: String) -> URL? {
         var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
@@ -75,6 +75,13 @@ struct LockCity: Equatable, Sendable {
 struct Headline: Equatable, Sendable {
     var title: String, date: Date?
     var topic = ""
+    var link: URL? = nil
+
+    /// Only a secure page of the site itself.
+    static func page(_ text: String) -> URL? {
+        guard let url = URL(string: text), url.scheme == "https", url.user == nil, let host = url.host?.lowercased() else { return nil }
+        return ["bbc.com", "bbc.co.uk", "cbc.ca"].contains { host == $0 || host.hasSuffix("." + $0) } ? url : nil
+    }
 
     static func parse(_ data: Data) -> [Headline] {
         let reader = Reader(), parser = XMLParser(data: data)
@@ -100,12 +107,12 @@ struct Headline: Equatable, Sendable {
 
     private final class Reader: NSObject, XMLParserDelegate {
         var found: [Headline] = []
-        private var inside = false, text = "", title = "", topic = "", date: Date?
+        private var inside = false, text = "", title = "", topic = "", link: URL?, date: Date?
         private let formatter: DateFormatter = {
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"; return f
         }()
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
-            if name == "item" { inside = true; title = ""; topic = ""; date = nil }
+            if name == "item" { inside = true; title = ""; topic = ""; link = nil; date = nil }
             text = ""
         }
         func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
@@ -116,8 +123,9 @@ struct Headline: Equatable, Sendable {
             switch name {
             case "title": title = t.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             case "pubDate": date = formatter.date(from: t)
+            case "link": link = Headline.page(t)
             case "category": topic += t + " "
-            case "item": inside = false; found.append(Headline(title: title, date: date, topic: topic.trimmingCharacters(in: .whitespaces)))
+            case "item": inside = false; found.append(Headline(title: title, date: date, topic: topic.trimmingCharacters(in: .whitespaces), link: link))
             default: break
             }
         }
@@ -133,6 +141,11 @@ struct UpNext: Equatable, Sendable {
     /// Only what kind of thing it is. The name, room and people never leave this function.
     static func kind(_ title: String) -> String {
         title.range(of: #"\b[A-Z]{3,4}[ -]?[0-9]{3,4}[A-Z]?\b"#, options: .regularExpression) != nil ? "Class" : "Busy"
+    }
+
+    /// The day the widget is about.
+    static func day(_ events: [BrainState.Event], now: Date) -> Date {
+        max(now, events.filter { !$0.allDay && $0.end > now }.map(\.start).min() ?? now)
     }
 
     static func make(_ events: [BrainState.Event], now: Date, calendar: Calendar = .current, locale: Locale = .current) -> UpNext {
@@ -187,6 +200,36 @@ struct AwayLine: Equatable, Sendable {
     static func isDownload(from: String, to: String) -> Bool {
         func unfinished(_ p: String) -> Bool { [".crdownload", ".opdownload", ".part", ".download"].contains { p.hasSuffix($0) || p.contains($0 + "/") } }
         return to.contains("/Downloads/") && unfinished(from) && !unfinished(to)
+    }
+}
+
+// MARK: - Clicks
+
+/// What a click on the locked screen opens. Nothing can open over a locked screen, so it waits until you unlock.
+enum LockTarget: Equatable, Sendable {
+    case web(URL), calendar(Date), folder(String), needs, board, claude, usage
+
+    static let patience = 120.0
+    static func world() -> LockTarget { .web(URL(string: "https://www.bbc.com/news/world")!) }
+    static func news() -> LockTarget { .web(URL(string: "https://www.cbc.ca/news")!) }
+    static func limits() -> LockTarget { .web(URL(string: "https://claude.ai/settings/usage")!) }
+
+    static func usage(_ key: String) -> LockTarget {
+        switch key {
+        case UsageRow.mail: return .needs
+        case UsageRow.cards: return .board
+        case UsageRow.rest: return .web(URL(string: "https://claude.ai/recents")!)
+        case UsageRow.cowork: return .claude
+        default: return key.hasPrefix("/") ? .folder(key) : .usage
+        }
+    }
+}
+
+struct LockSpot: Equatable, Sendable {
+    var target: LockTarget, rect: CGRect
+    /// The smallest one wins: a story sits inside its widget.
+    static func at(_ p: CGPoint, in all: [LockSpot]) -> LockSpot? {
+        all.filter { $0.rect.contains(p) }.min { $0.rect.width * $0.rect.height < $1.rect.width * $1.rect.height }
     }
 }
 

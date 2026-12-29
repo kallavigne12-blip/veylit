@@ -43,9 +43,14 @@ let feed = """
 <?xml version="1.0"?><rss><channel><title>Channel name</title>
 <item><title><![CDATA[Old story]]></title><pubDate>Mon, 28 Dec 2026 02:00:00 GMT</pubDate></item>
 <item><title><![CDATA[First & best]]></title><description><![CDATA[<img src='x'> text]]></description><pubDate>Tue, 29 Dec 2026 09:40:00 EST</pubDate><category>News/World</category></item>
-<item><title>Second</title><pubDate>Tue, 29 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>
+<item><title>Second</title><link>https://www.bbc.com/news/articles/abc?at_medium=RSS</link><pubDate>Tue, 29 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>
 """
 let stories = Headline.parse(Data(feed.utf8))
+check(stories.map { $0.link?.host } == [nil, nil, "www.bbc.com"], "the page of a story")
+check(["http://www.bbc.com/x", "https://bbc.com.example.org/", "https://notcbc.ca/", "javascript:alert(1)", "file:///x", "https://www.cbc.ca@example.org/"].allSatisfy { Headline.page($0) == nil }, "only pages of the BBC and CBC")
+check(LockTarget.usage("mail") == .needs && LockTarget.usage("/w/a") == .folder("/w/a") && LockTarget.usage("other") == .usage, "where a row leads")
+let big = LockSpot(target: .news(), rect: CGRect(x: 0, y: 0, width: 100, height: 100)), small = LockSpot(target: .needs, rect: CGRect(x: 10, y: 10, width: 50, height: 20))
+check(LockSpot.at(CGPoint(x: 20, y: 20), in: [small, big]) == small && LockSpot.at(CGPoint(x: 90, y: 90), in: [small, big]) == big && LockSpot.at(CGPoint(x: 200, y: 0), in: [small, big]) == nil, "a story wins over its widget")
 check(stories.map(\.title) == ["Old story", "First & best", "Second"], "titles: \(stories.map(\.title))")
 let picked = Headline.pick(stories, now: at(29, 10))
 check(picked.map(\.title) == ["First & best", "Second"] && picked[0].topic == "News/World", "old stories go")

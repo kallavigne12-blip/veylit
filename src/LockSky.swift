@@ -1,8 +1,9 @@
 // The live sky on the locked screen, with a clock, the news, what's next and what
 // happened while you were away.
 //
-// It sits above macOS's own lock screen and never takes a key or a click, so your
-// password goes where it always goes. Press a key or click, and it steps aside.
+// It sits above macOS's own lock screen and never takes a key, so your password goes where
+// it always goes. Press a key or click, and it steps aside. A click on a widget is kept, and
+// opens its page once you unlock.
 
 import AppKit
 import SwiftUI
@@ -25,6 +26,11 @@ final class LockSky {
     private(set) var covering = true
     private(set) var cityNote: String?
     @ObservationIgnored private(set) var shown = false
+    /// Under the pointer, and what opens once you unlock.
+    private(set) var hover: LockTarget?
+    private(set) var waiting: LockTarget?
+    @ObservationIgnored private var clicked = Date.distantPast
+    @ObservationIgnored var spots: [LockSpot] = []
 
     @ObservationIgnored private var panel: LockStatusPanel?
     @ObservationIgnored private var previewPanel: LockStatusPanel?
@@ -42,7 +48,7 @@ final class LockSky {
     // MARK: city
 
     static var city: LockCity {
-        guard let name = P.defaults.string(forKey: "skyCity"), P.defaults.object(forKey: "skyLatitude") != nil else { return .toronto }
+        guard let name = P.defaults.string(forKey: "skyCity"), P.defaults.object(forKey: "skyLatitude") != nil else { return .montreal }
         return LockCity(name: name, latitude: P.defaults.double(forKey: "skyLatitude"), longitude: P.defaults.double(forKey: "skyLongitude"))
     }
 
@@ -76,6 +82,48 @@ final class LockSky {
         guard locked else { return }
         locked = false
         downloads?.stop(); downloads = nil
+        hover = nil
+        guard let target = waiting else { return }
+        waiting = nil
+        guard Date().timeIntervalSince(clicked) < LockTarget.patience else { return }
+        // The desktop needs a moment to come back.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { MainActor.assumeIsolated { if !LockCards.isLocked { Self.open(target) } } }
+    }
+
+    // MARK: clicks
+
+    /// The window lets every click through, except over a widget.
+    private func follow() {
+        guard let panel = shown ? panel : previewPanel else { return }
+        let at = NSEvent.mouseLocation, f = panel.frame
+        let spot = LockSpot.at(CGPoint(x: at.x - f.minX, y: f.maxY - at.y), in: spots)
+        if panel.ignoresMouseEvents != (spot == nil) { panel.ignoresMouseEvents = spot == nil }
+        if hover != spot?.target { withAnimation(.easeOut(duration: 0.12)) { hover = spot?.target } }
+        if waiting != nil, Date().timeIntervalSince(clicked) >= LockTarget.patience { waiting = nil }
+    }
+
+    func click(_ p: CGPoint) {
+        guard let target = LockSpot.at(p, in: spots)?.target else { return }
+        if LockCards.isLocked { clicked = Date(); withAnimation(.easeOut(duration: 0.2)) { waiting = target } }
+        else { endPreview(); Self.open(target) }
+    }
+
+    private static func open(_ target: LockTarget) {
+        switch target {
+        case .web(let url): BrainModel.openInChrome(url)
+        case .calendar(let date): BrainModel.openCalendar(date)
+        case .needs: IslandController.shared?.open(.needs)
+        case .board: BrainModel.openInChrome(TrelloNoteModel.shared.board.flatMap { URL(string: $0.url) } ?? URL(string: "https://trello.com")!)
+        case .folder(let path):
+            var folder: ObjCBool = false
+            // Shown in Finder, never run.
+            if FileManager.default.fileExists(atPath: path, isDirectory: &folder), folder.boolValue { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path) }
+            else { AppDelegate.shared?.openSettings(pane: .usage) }
+        case .claude:
+            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") else { return BrainModel.openInChrome(URL(string: "https://claude.ai")!) }
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        case .usage: AppDelegate.shared?.openSettings(pane: .usage)
+        }
     }
 
     func show(in space: LockSpace) -> LockStatusPanel? {
@@ -131,6 +179,7 @@ final class LockSky {
     private func stop() { timer?.invalidate(); timer = nil }
 
     private func tick() {
+        follow()
         if shown {
             // If the unlock message ever goes missing, this still clears the screen.
             guard LockCards.isLocked else { return LockCards.shared.reconcile() }
@@ -225,7 +274,7 @@ final class LockSky {
         p.canBecomeVisibleWithoutLogin = true
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         p.level = .screenSaver
-        let host = NSHostingView(rootView: LockSkyView())
+        let host = LockSkyHost(rootView: LockSkyView())
         host.sizingOptions = []
         host.safeAreaRegions = []
         p.contentView = host
@@ -248,6 +297,7 @@ final class LockSky {
     func endPreview() {
         previewWork?.cancel(); previewWork = nil
         previewPanel?.orderOut(nil); previewPanel = nil
+        hover = nil
         if !shown { stop() }
     }
 
@@ -295,6 +345,30 @@ final class DownloadWatch {
 
 // MARK: - Views
 
+private final class LockSkyHost: NSHostingView<LockSkyView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        LockSky.shared.click(CGPoint(x: p.x, y: isFlipped ? p.y : bounds.height - p.y))
+    }
+}
+
+struct LockSpots: PreferenceKey {
+    static let defaultValue: [LockSpot] = []
+    static func reduce(value: inout [LockSpot], nextValue: () -> [LockSpot]) { value += nextValue() }
+}
+
+extension View {
+    /// Lights up under the pointer, and opens the target when you click it.
+    func opens(_ target: LockTarget, radius: CGFloat, reach: CGFloat = 0) -> some View {
+        overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(LockSky.shared.hover == target ? 0.13 : 0)).padding(-reach))
+            .background(GeometryReader { g in
+                Color.clear.preference(key: LockSpots.self, value: [LockSpot(target: target, rect: g.frame(in: .named("sky")).insetBy(dx: -reach, dy: -reach))])
+            })
+    }
+}
+
 struct LockSkyView: View {
     var body: some View {
         let sky = LockSky.shared, city = LockSky.city
@@ -325,8 +399,8 @@ struct LockSkyView: View {
                 .opacity(sky.covering ? 1 : 0)
                 LockAwayView(notch: LockSky.screen?.safeAreaInsets.top ?? 0)
                 VStack(spacing: 14) {
-                    if !sky.world.isEmpty { LockNewsCard(name: "World", source: "BBC", stories: sky.world) }
-                    if !sky.news.isEmpty { LockNewsCard(name: "News", source: "CBC", stories: sky.news) }
+                    if !sky.world.isEmpty { LockNewsCard(name: "World", source: "BBC", stories: sky.world, site: .world()) }
+                    if !sky.news.isEmpty { LockNewsCard(name: "News", source: "CBC", stories: sky.news, site: .news()) }
                     if CalendarModel.shared.connected, !Activities.shared.privacy { LockNextCard() }
                 }
                 .frame(width: 340)
@@ -342,6 +416,7 @@ struct LockSkyView: View {
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
         .coordinateSpace(name: "sky")
+        .onPreferenceChange(LockSpots.self) { new in MainActor.assumeIsolated { LockSky.shared.spots = new } }
     }
 
     /// The dots and the widgets start where the letters of the date start, which is a little under the top of their line.
@@ -383,7 +458,7 @@ private struct SkyGlass: ViewModifier {
 }
 
 private struct LockNewsCard: View {
-    var name: String, source: String, stories: [Headline]
+    var name: String, source: String, stories: [Headline], site: LockTarget
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(name).font(.system(size: 14, weight: .regular))
@@ -392,15 +467,18 @@ private struct LockNewsCard: View {
                     Text(s.title).font(.system(size: 16, weight: .light)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Text(s.detail(source, now: LockSky.shared.now)).font(.system(size: 13, weight: .light)).opacity(0.95)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opens(s.link.map { .web($0) } ?? site, radius: 9, reach: 5)
             }
         }
         .modifier(SkyGlass())
+        .opens(site, radius: 22)
     }
 }
 
 private struct LockNextCard: View {
     var body: some View {
-        let next = UpNext.make(BrainModel.shared.events, now: LockSky.shared.now)
+        let now = LockSky.shared.now, next = UpNext.make(BrainModel.shared.events, now: now)
         VStack(alignment: .leading, spacing: 10) {
             Text("Up next").font(.system(size: 14, weight: .regular))
             VStack(alignment: .leading, spacing: 2) {
@@ -416,6 +494,7 @@ private struct LockNextCard: View {
             }
         }
         .modifier(SkyGlass())
+        .opens(.calendar(UpNext.day(BrainModel.shared.events, now: now)), radius: 22)
     }
 }
 
@@ -428,6 +507,7 @@ private struct LockAwayView: View {
             Text(line.away)
             if let b = line.battery { Label(b, systemImage: SystemModel.shared.batterySymbol) }
             if let d = line.downloads { Text(d) }
+            if sky.waiting != nil { Text("Opens when you unlock").transition(.opacity) }
         }
         .font(.system(size: 15, weight: .light)).monospacedDigit()
         .padding(.horizontal, 28).padding(.top, notch + 8).padding(.bottom, 14)
