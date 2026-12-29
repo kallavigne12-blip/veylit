@@ -370,7 +370,7 @@ final class TrelloNoteModel {
                 }
                 let more = CardFill.withLink("", one.mail)
                 let card = try await client.create(one.card, more: more, on: board)
-                made.append(AddedCard(id: card.id, url: card.url, added: Date(), card: one.card, more: more, filled: one.filled, seen: one.seen, classTitle: one.classTitle, mail: one.mail))
+                made.append(AddedCard(id: card.id, url: card.url, added: Date(), card: one.card, more: more, filled: one.filled, seen: one.seen, mail: one.mail, classTitle: one.classTitle))
             }
         } catch {
             // All or nothing: a second try mustn't make the first cards twice.
