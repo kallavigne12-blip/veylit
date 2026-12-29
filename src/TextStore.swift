@@ -24,7 +24,7 @@ enum TextStore {
         var out: [String: TextChat] = [:]
         // The newest first, so a very busy fortnight loses its oldest lines.
         try rows(path ?? messages, """
-            SELECT c.guid, c.style, c.chat_identifier, c.display_name, m.guid, m.text, m.attributedBody, m.is_from_me, m.date, h.id, m.associated_message_type, m.item_type, m.is_read
+            SELECT c.guid, c.style, c.chat_identifier, c.display_name, m.guid, m.text, m.attributedBody, m.is_from_me, m.date, h.id, m.associated_message_type, m.item_type
             FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID JOIN chat c ON c.ROWID = j.chat_id LEFT JOIN handle h ON h.ROWID = m.handle_id
             WHERE m.date > \(since) ORDER BY m.date DESC LIMIT 5000
             """) { r in
@@ -37,7 +37,7 @@ enum TextStore {
             let words = reaction ? "(a reaction)" : (r.text(5).flatMap { $0.isEmpty ? nil : $0 } ?? r.data(6).flatMap(TextCheck.words) ?? "")
                 .replacingOccurrences(of: "\u{fffc}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             let line = TextLine(mine: mine, who: sender, words: words.isEmpty ? "(a picture or attachment)" : words,
-                                date: Date(timeIntervalSinceReferenceDate: Double(r.int(8)) / 1e9), id: r.text(4) ?? "", unread: !mine && r.int(12) == 0)
+                                date: Date(timeIntervalSinceReferenceDate: Double(r.int(8)) / 1e9), id: r.text(4) ?? "")
             let name = names[key], title = r.text(3).flatMap { $0.isEmpty ? nil : $0 }
             out[key, default: TextChat(id: id, name: group ? title ?? "Group chat" : name ?? address, group: group, known: name != nil, lines: [])].lines.append(line)
         }

@@ -18,15 +18,11 @@ check(!waits(chat("+15145550199", [line("Win a phone?")], known: false)), "not f
 check(!waits(chat("72345", [line("STOP to end", mine: true, hours: 3), line("Your code is 123456")])) && !waits(chat("BANK", [line("Is this you?")])), "not from a short code")
 check(waits(chat("g", [line("me", mine: true, hours: 4), line("who comes?")], group: true)) && !waits(chat("g", [line("who comes?")], group: true)), "a group you write in")
 
+check(TextCheck.skipped([friend, chat("+15145550199", [line("Hi there")], known: false), chat("72345", [line("STOP")], known: false), chat("g", [line("who?")], group: true)], now: now).map(\.why.first) == ["N", "A"], "says who it doesn't look at, without the shops")
+
 check(TextCheck.asks(friend) && !TextCheck.asks(chat("1", [line("Ok merci!")])) && !TextCheck.asks(chat("1", [line("👍")])), "leaves out the end of a chat")
-func unread(_ words: String, group: Bool = false) -> TextChat { var c = chat("1", [line("me", mine: true, hours: 3), line(words)], group: group); c.lines[1].unread = true; return c }
-check(TextCheck.asks(unread("ok merci")) && TextCheck.asks(unread("👍")) && !TextCheck.asks(unread("ok", group: true)), "keeps every text you haven't read")
 check(TextCheck.asks(chat("1", [line("Can you call me?", hours: 2), line("thanks")])), "a question before the thanks still waits")
 check(!TextCheck.asks(chat("g", [line("I'm bringing chips")], group: true)), "a group only with a question")
-
-var draft = TextCheck.mail(friend, why: "Asks if you come", draft: "Yes!", now: now); draft.subject = "old"
-let both = TextCheck.shown([friend, chat("2", [line("Call me later please")]), chat("3", [line("ok")])], drafts: [draft], now: now)
-check(both.map(\.draft) == ["Yes!", ""] && both[0].subject == "1 h ago" && both[1].why == "Call me later please", "a text shows with or without a draft")
 
 let question = TextCheck.question([friend, chat("2", [line("Your code is 123 456, see you at 8")])], now: now)
 check(question.contains("Conversation 1, with Alex") && question.contains("Me: hey") && question.contains("Them: You coming tonight?"), "the question")
@@ -36,13 +32,16 @@ let arguments = TextCheck.arguments(model: "sonnet")
 check(arguments[arguments.firstIndex(of: "--tools")! + 1] == "" && arguments.contains("--strict-mcp-config") && !arguments.contains("--allowedTools"), "Claude gets no tools")
 check((try? JSONSerialization.jsonObject(with: Data(TextCheck.schema.utf8))) != nil, "the answer's shape is valid JSON")
 
-func answer(_ s: String) -> [BrainState.Mail]? { TextCheck.read(Data(#"{"type":"result","is_error":false,"structured_output":{"texts":[\#(s)]}}"#.utf8), [friend], now: now) }
-let one = #"{"chat":1,"why":"Asks if you come tonight","draft":"[yes / no]"}"#
-let got = answer([one, one, #"{"chat":2,"why":"x","draft":"y"}"#, #"{"chat":0,"why":"x","draft":"y"}"#].joined(separator: ","))
-check(got?.count == 1 && got?[0].from == "Alex" && got?[0].subject == "1 h ago" && got?[0].isText == true, "each conversation once, and no made-up one")
+func answer(_ s: String) -> TextCheck.Verdict? { TextCheck.read(Data(#"{"type":"result","is_error":false,"structured_output":{"texts":[\#(s)]}}"#.utf8), [friend], now: now) }
+let one = #"{"chat":1,"needs":true,"why":"Asks if you come tonight","draft":"[yes / no]"}"#
+let verdict = answer([one, one, #"{"chat":2,"needs":true,"why":"x","draft":"y"}"#, #"{"chat":0,"needs":true,"why":"x","draft":"y"}"#].joined(separator: ","))
+let got = verdict?.needs
+check(got?.count == 1 && verdict?.left.isEmpty == true && got?[0].from == "Alex" && got?[0].subject == "1 h ago" && got?[0].isText == true, "each conversation once, and no made-up one")
+let out = answer(#"{"chat":1,"needs":false,"why":"Only says thanks","draft":""}"#)
+check(out?.needs.isEmpty == true && out?.left.first?.why == "Only says thanks" && out?.left.first?.from == "Alex", "says why one was left out")
 check(got?[0].link?.absoluteString == "sms:+15145550123" && TextCheck.link("")?.absoluteString == "sms:", "opens the conversation")
 check(TextCheck.link("a&body=x?")?.absoluteString.contains("&") == false, "nothing sneaks into the link")
-check(TextCheck.read(Data("{}".utf8), [friend], now: now) == nil && answer("")?.isEmpty == true, "no answer isn't the same as nobody")
+check(TextCheck.read(Data("{}".utf8), [friend], now: now) == nil && answer("") == TextCheck.Verdict(needs: [], left: []), "no answer isn't the same as nobody")
 check(TextCheck.mail(friend, now: now).key != TextCheck.mail(chat("+15145550123", friend.lines + [line("??", hours: 0.5)]), now: now).key, "a new message brings it back")
 let old = try! JSONDecoder().decode(BrainState.Mail.self, from: Data(#"{"id":"18c2f0a1b2c3d4e5","latest":"1","from":"","subject":"","why":"","draft":""}"#.utf8))
 check(!old.isText && old.link != nil, "saved emails still open")
@@ -79,17 +78,17 @@ func at(_ hours: Double) -> Int64 { Int64((now.timeIntervalSinceReferenceDate - 
 let hex = archive("Archived words?").map { String(format: "%02x", $0) }.joined()
 check(sqlite3_exec(db, """
     CREATE TABLE chat(guid TEXT, style INTEGER, chat_identifier TEXT, display_name TEXT); CREATE TABLE handle(id TEXT);
-    CREATE TABLE message(guid TEXT, text TEXT, attributedBody BLOB, is_from_me INTEGER, date INTEGER, handle_id INTEGER, associated_message_type INTEGER, item_type INTEGER, is_read INTEGER);
+    CREATE TABLE message(guid TEXT, text TEXT, attributedBody BLOB, is_from_me INTEGER, date INTEGER, handle_id INTEGER, associated_message_type INTEGER, item_type INTEGER);
     CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
     INSERT INTO chat VALUES('i', 45, '+15145550123', ''), ('s', 45, '5145550123', ''), ('g', 43, 'chat99', 'Trip'); INSERT INTO handle VALUES('+15145550123');
-    INSERT INTO message VALUES('a','hey',NULL,1,\(at(9)),0,0,0,1), ('b',NULL,x'\(hex)',0,\(at(8)),1,0,0,0), ('c','Liked',NULL,0,\(at(7)),1,2001,0,1), ('d','old',NULL,0,\(at(500)),1,0,0,1),
-      ('e','who comes?',NULL,0,\(at(3)),1,0,0,1), ('f','Liked',NULL,1,\(at(2)),0,2001,0,1), ('h',NULL,NULL,0,\(at(1)),1,0,1,1);
+    INSERT INTO message VALUES('a','hey',NULL,1,\(at(9)),0,0,0), ('b',NULL,x'\(hex)',0,\(at(8)),1,0,0), ('c','Liked',NULL,0,\(at(7)),1,2001,0), ('d','old',NULL,0,\(at(500)),1,0,0),
+      ('e','who comes?',NULL,0,\(at(3)),1,0,0), ('f','Liked',NULL,1,\(at(2)),0,2001,0), ('h',NULL,NULL,0,\(at(1)),1,0,1);
     INSERT INTO chat_message_join VALUES(1,1),(2,2),(1,3),(1,4),(3,5),(3,6),(3,7);
     """, nil, nil, nil) == SQLITE_OK, "filled: \(String(cString: sqlite3_errmsg(db)))")
 sqlite3_close(db)
 let all = try! TextStore.chats(now: now, path: file, names: ["5145550123": "Alex Roy"])
 let alex = all.first { !$0.group }!, trip = all.first { $0.group }!
-check(all.count == 2 && alex.name == "Alex Roy" && alex.lines.map(\.words) == ["hey", "Archived words?"] && alex.lines.map(\.unread) == [false, true], "one person, on iMessage and SMS: \(alex.lines.map(\.words))")
+check(all.count == 2 && alex.name == "Alex Roy" && alex.lines.map(\.words) == ["hey", "Archived words?"], "one person, on iMessage and SMS: \(alex.lines.map(\.words))")
 check(TextCheck.waiting(all, now: now).map(\.name) == ["Alex Roy"] && trip.name == "Trip" && trip.lines.last?.mine == true, "your own like is an answer")
 check((try? TextStore.chats(now: now, path: "/nowhere.db", names: [:])) == nil, "no file")
 try? FileManager.default.removeItem(atPath: file)

@@ -31,6 +31,9 @@ final class BrainModel {
     private(set) var problem: String?
 
     private(set) var textProblem: String?
+    /// Who was left out, with the reason. Shown in Settings, and never saved on the disk.
+    private var leftOut: [BrainState.Mail] = [], skipped: [BrainState.Mail] = []
+    var textsLeftOut: [BrainState.Mail] { leftOut + skipped }
     /// Messages and notifications may only be read once you turn on Full Disk Access.
     private(set) var textsBlocked = false
     private(set) var messengerBlocked = false
@@ -40,7 +43,7 @@ final class BrainModel {
     @ObservationIgnored private var textsAsked: Date?
     @ObservationIgnored private var readingTexts = false
     /// Conversations Claude has already looked at, up to their latest message. They cost nothing again.
-    @ObservationIgnored private var judged: [String] = P.defaults.stringArray(forKey: "textsJudged") ?? [] { didSet { P.set(judged, "textsJudged") } }
+    @ObservationIgnored private var judged: [String] = P.defaults.stringArray(forKey: "textsAsked2") ?? [] { didSet { P.set(judged, "textsAsked2") } }
     @ObservationIgnored private var pretending = false
     @ObservationIgnored private var cardsRead = Date.distantPast
     @ObservationIgnored private var readingCards = false
@@ -138,18 +141,25 @@ final class BrainModel {
             guard Self.texts == mode else { return }
             let waiting: [TextChat]
             switch read {
-            case .success(let all): textsBlocked = false; textProblem = nil; waiting = TextCheck.waiting(all, now: Date())
+            case .success(let all): textsBlocked = false; textProblem = nil; waiting = TextCheck.waiting(all, now: Date()); skipped = TextCheck.skipped(all, now: Date())
             case .failure(TextStore.Failure.noAccess): textsBlocked = true; textProblem = "Veylit can't read your texts yet."; setTexts([]); return
             case .failure: textProblem = "Your texts couldn't be read."; return
             }
-            if mode == .names { setTexts(waiting.filter(TextCheck.asks).prefix(8).map { TextCheck.mail($0, now: Date()) }); return }
+            if mode == .names {
+                setTexts(waiting.filter(TextCheck.asks).prefix(8).map { TextCheck.mail($0, now: Date()) })
+                leftOut = waiting.filter { !TextCheck.asks($0) }.map { TextCheck.mail($0, why: $0.group ? "Nobody asked a question" : "Reads like the end of a chat", now: Date()) }
+                return
+            }
             // What you answered since leaves by itself.
             func key(_ c: TextChat) -> String { TextCheck.mail(c, now: Date()).key }
             let open = Dictionary(waiting.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
-            let kept = texts.filter { open[$0.key] != nil && !$0.draft.isEmpty }
-            // Claude only adds drafts. A text shows with or without one.
-            setTexts(TextCheck.shown(waiting, drafts: kept, now: Date()))
-            // The button asks about all of them again.
+            func still(_ all: [BrainState.Mail]) -> [BrainState.Mail] {
+                all.compactMap { old in open[old.key]?.lines.last.map { last in var new = old; new.subject = TextCheck.ago(last.date, now: Date()); return new } }
+            }
+            let kept = still(texts), left = still(leftOut)
+            setTexts(kept)
+            if left != leftOut { leftOut = left }
+            // The button asks again about the ones that were left out.
             let new = Array(waiting.filter { c in !kept.contains { $0.key == key(c) } && (now || !judged.contains(key(c))) }.prefix(15))
             guard !new.isEmpty, now || MailCheck.isDue(textsAsked, now: Date(), opened: opened, every: Self.every) else { return }
             guard let program = CardFill.program() else { textProblem = "Claude Code isn't installed on this Mac."; return }
@@ -158,7 +168,9 @@ final class BrainModel {
             guard Self.texts == mode else { return }
             guard let answer else { textProblem = "Claude didn't answer about your texts."; return }
             judged = Array((judged + new.map(key)).suffix(300))
-            setTexts(TextCheck.shown(waiting, drafts: answer + kept, now: Date()))
+            setTexts(answer.needs + kept)
+            let asked = Set(new.map(key))
+            leftOut = answer.left + left.filter { !asked.contains($0.key) }
         }
     }
 
@@ -189,7 +201,7 @@ final class BrainModel {
 
     /// Another choice in Settings: start again, and keep nothing of the old one.
     func textsChanged() {
-        texts = []; judged = []; textProblem = nil; textsBlocked = false; textsAsked = nil
+        texts = []; leftOut = []; skipped = []; judged = []; textProblem = nil; textsBlocked = false; textsAsked = nil
         try? FileManager.default.removeItem(at: Self.textFile)
         checkTexts(opened: true, now: true)
     }
