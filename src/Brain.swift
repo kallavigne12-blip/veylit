@@ -166,7 +166,7 @@ final class BrainModel {
                 all.compactMap { old in open[old.key]?.lines.last.map { last in var new = old; new.subject = TextCheck.ago(last.date, now: Date()); return new } }
             }
             let kept = still(texts)
-            func left() -> [BrainState.Mail] {
+            @MainActor func left() -> [BrainState.Mail] {
                 waiting.compactMap { c in verdicts.first { $0.key == key(c) && !$0.needs }.map { TextCheck.mail(c, why: $0.fixed ? "You said it needs no answer" : $0.why, now: Date()) } }
             }
             setTexts(kept)
