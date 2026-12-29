@@ -90,6 +90,26 @@ check(CardMatch.doubt(test, classTitle: regular, clues: term, calendar: calendar
 test.date = at(13); test.kind = .handIn
 check(CardMatch.doubt(test, classTitle: regular, clues: term, calendar: calendar) == nil, "work can be handed in any day")
 
+print("Pictures and emails")
+let shot = CardFill.Answer(card: 0, list: .evaluations, kind: .exam, title: "Stats: Quiz", date: "2027-01-19", date_source: 0, place: "B-200", place_source: 0, words: "Quiz le 19 janvier au B-200")
+let found = CardFill.pictured([full, shot], clues: clues, now: now, calendar: calendar)
+check(found.count == 1 && found[0].card.title == "Stats: Quiz" && found[0].card.list == .evaluations && found[0].card.date == at(19) && found[0].card.place == "B-200", "makes a card from a picture")
+check(CardFill.summary(found[0].filled) == "AI added date and room from the picture" && found[0].seen, "says it came from the picture")
+check(CardFill.pictured([CardFill.Answer(card: 0)], clues: clues, now: now, calendar: calendar).isEmpty, "no title, no card")
+let sent = String(data: CardFill.message("hello", [Data([1, 2, 3])]), encoding: .utf8)!
+let parsed = (try? JSONSerialization.jsonObject(with: Data(sent.utf8))) as? [String: Any]
+check(((parsed?["message"] as? [String: Any])?["content"] as? [Any])?.count == 2 && sent.filter { $0 == "\n" }.count == 1 && CardFill.message("hello", []) == Data("hello".utf8), "sends a picture as one line")
+check(CardFill.arguments(mail: false, pictures: true).contains("--input-format") && !CardFill.arguments(mail: false).contains("--input-format"), "asks for the picture format only with pictures")
+let printed = #"{"type":"system","subtype":"init"}"# + "\n" + #"{"type":"result","is_error":false,"structured_output":{"cards":[{"card":0,"title":"Quiz"}]}}"# + "\n"
+check(CardFill.read(Data(printed.utf8))?.first?.title == "Quiz", "finds the answer among the lines")
+var withMailID = mailed; withMailID.mail_id = "18c2f0a1b2c3d4e5"
+let (roomy, from) = CardFill.apply(withMailID, to: bare, clues: clues, now: now, calendar: calendar)
+let linked = CardFill.finish(withMailID, roomy, from, clues: clues)
+check(linked.mail == "https://mail.google.com/mail/u/0/#all/18c2f0a1b2c3d4e5", "links the email")
+check(CardFill.mailLink("https://bad.example") == nil && CardFill.finish(withMailID, bare, [], clues: clues).mail == nil, "no link without a real ID, or when the email wasn't used")
+let desc = CardFill.withLink("Bring a calculator", linked.mail)
+check(desc.hasSuffix("18c2f0a1b2c3d4e5") && CardFill.withLink(desc, linked.mail) == desc && CardCheck.place(CardFill.withLink("", linked.mail)).0 == nil, "adds the link once, and doesn't take it for a room")
+
 print("Asking")
 Task {
     let script = FileManager.default.temporaryDirectory.appendingPathComponent("stand-in-\(ProcessInfo.processInfo.processIdentifier)")

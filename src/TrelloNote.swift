@@ -160,6 +160,8 @@ final class TrelloNoteModel {
 
     var text = "" { didSet { if text != oldValue { reread() } } }
     private(set) var drafts: [CardDraft] = []
+    /// File names of the pictures in the note.
+    private(set) var pictures: [String] = P.defaults.stringArray(forKey: "notePictures") ?? [] { didSet { P.set(pictures, "notePictures") } }
     private(set) var phase = Phase.writing
     /// Notes the AI is checking, or that Trello couldn't take yet.
     private(set) var waiting: [WaitingNote] = []
@@ -184,18 +186,19 @@ final class TrelloNoteModel {
 
     @ObservationIgnored private var changes: [Int: Change] = [:]
     @ObservationIgnored private var keys: TrelloKeys?
-    @ObservationIgnored private var lastSent: (text: String, cards: [String], changed: [AddedCard])?
+    @ObservationIgnored private var lastSent: (text: String, pictures: [String], cards: [String], changed: [AddedCard])?
     @ObservationIgnored private var sentCount = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var following = false
     @ObservationIgnored private var working = false
 
     var connected: Bool { board != nil }
-    var canSend: Bool { connected && !drafts.isEmpty && phase != .sending }
+    var canSend: Bool { connected && !(drafts.isEmpty && pictures.isEmpty) && phase != .sending }
     /// A check was asked for, and not done or put off yet.
     private(set) var asked = P.bool("noteCheckWaits", false) { didSet { P.set(asked, "noteCheckWaits") } }
     var checkWaits: Bool { asked && !added.isEmpty && connected }
     /// How many cards the AI is looking at now.
+    var readsPicture: Bool { waiting.first.map { !$0.ready && !$0.pictures.isEmpty } ?? false }
     var reading: Int { waiting.first.map { $0.ready ? 0 : $0.cards.count } ?? 0 }
     var canUndo: Bool { if case .sent = phase { return lastSent != nil } else { return false } }
 
@@ -215,6 +218,7 @@ final class TrelloNoteModel {
         t.tolerance = 60
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        cleanPictures()
         follow()
         work()
     }
@@ -259,6 +263,24 @@ final class TrelloNoteModel {
         drafts[i].mine = [c.title == nil ? nil : .title, c.list == nil ? nil : .list, c.date == nil ? nil : .date, c.place == nil ? nil : .place].compactMap { $0 }
     }
 
+    /// True when the clipboard had a picture to take.
+    func pastePictures() -> Bool {
+        guard !checking, IslandModel.shared.mode == .expanded, IslandModel.shared.tab == .note else { return false }
+        let new = NotePictures.pasted()
+        guard !new.isEmpty else { return false }
+        if case .failed = phase { phase = .writing }
+        withAnimation(Motion.pick(Motion.morph)) { pictures += new.prefix(max(0, NotePictures.most - pictures.count)).compactMap(NotePictures.save) }
+        return true
+    }
+    func removePicture(_ name: String) { withAnimation(Motion.pick(Motion.morph)) { pictures.removeAll { $0 == name } }; cleanPictures() }
+    private func cleanPictures() { NotePictures.clean(keep: Set(pictures + waiting.flatMap(\.pictures) + (lastSent?.pictures ?? []))) }
+
+    /// Puts a note back where you write.
+    private func giveBack(_ old: String, _ images: [String]) {
+        text = text.isEmpty ? old : (old.isEmpty ? text : old + "\n" + text)
+        pictures = images + pictures
+    }
+
     // MARK: sending
 
     private func client() -> TrelloClient? {
@@ -270,9 +292,14 @@ final class TrelloNoteModel {
     func send() {
         guard canSend else { return }
         let wanted = drafts.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty || !pictures.isEmpty else { return }
+        guard pictures.isEmpty || (P.bool("noteFill", true) && Self.program != nil) else {
+            phase = .failed("Only Claude can read a picture. Turn it on in Settings > Notes.")
+            return
+        }
         learn(wanted.compactMap { CardLesson(picked: $0) })
-        setWaiting(waiting + [WaitingNote(text: text, cards: wanted.map { ReadCard(card: $0) })])
+        setWaiting(waiting + [WaitingNote(text: text, cards: wanted.map { ReadCard(card: $0) }, pictures: pictures)])
+        pictures = []
         changes = [:]
         text = ""
         haptic(.levelChange)
@@ -291,7 +318,7 @@ final class TrelloNoteModel {
     func takeBack() {
         guard phase != .sending, let last = waiting.last else { return }
         setWaiting(waiting.filter { $0.id != last.id })
-        text = text.isEmpty ? last.text : last.text + "\n" + text
+        giveBack(last.text, last.pictures)
     }
 
     /// Takes the oldest note that waits: the AI first, then Trello. What fails is tried again by the timer.
@@ -303,6 +330,14 @@ final class TrelloNoteModel {
             let ready = note.ready ? note : await read(note, on: board, with: client)
             // You can take the note back while the AI reads it.
             guard waiting.contains(where: { $0.id == note.id }) else { working = false; return work() }
+            if !ready.ready || ready.cards.isEmpty {
+                // A picture without Claude is worth nothing, so you get it back.
+                setWaiting(waiting.filter { $0.id != note.id })
+                giveBack(note.text, note.pictures)
+                phase = .failed(ready.ready ? "Claude found no task in the picture." : "Claude couldn't read the picture. Try again.")
+                working = false
+                return work()
+            }
             setWaiting(waiting.map { $0.id == ready.id ? ready : $0 })
             while phase == .sending { try? await Task.sleep(for: .milliseconds(300)) }
             guard waiting.contains(where: { $0.id == note.id }) else { working = false; return work() }
@@ -322,17 +357,20 @@ final class TrelloNoteModel {
                     var old = CardCheck.draft(same, on: board)
                     let before = old.card
                     (old.card, old.filled) = CardMatch.merge(one.card, into: before, filled: one.filled)
-                    old.before = before; old.seen = one.seen; old.classTitle = one.classTitle
+                    old.before = before; old.moreBefore = old.more; old.mail = one.mail
+                    old.more = CardFill.withLink(old.more, one.mail)
+                    old.seen = one.seen; old.classTitle = one.classTitle
                     do {
-                        try await client.update(old.id, from: before, to: old.card, more: old.more, on: board)
+                        try await client.update(old.id, from: before, to: old.card, more: old.more, oldMore: old.moreBefore, on: board)
                         made.append(old)
                         continue
                     } catch TrelloProblem.other(404) {
                         // Deleted in the meantime, so it's a new card after all.
                     }
                 }
-                let card = try await client.create(one.card, on: board)
-                made.append(AddedCard(id: card.id, url: card.url, added: Date(), card: one.card, filled: one.filled, seen: one.seen, classTitle: one.classTitle))
+                let more = CardFill.withLink("", one.mail)
+                let card = try await client.create(one.card, more: more, on: board)
+                made.append(AddedCard(id: card.id, url: card.url, added: Date(), card: one.card, more: more, filled: one.filled, seen: one.seen, classTitle: one.classTitle, mail: one.mail))
             }
         } catch {
             // All or nothing: a second try mustn't make the first cards twice.
@@ -341,7 +379,7 @@ final class TrelloNoteModel {
             let why = (error as? TrelloProblem)?.text ?? "Trello sent an answer that can't be read."
             guard stuck > 0 else { phase = .failed(why + " Your note is kept and will be sent again."); return false }
             setWaiting(waiting.filter { $0.id != note.id })
-            text = text.isEmpty ? note.text : note.text + "\n" + text
+            giveBack(note.text, note.pictures)
             phase = .failed(why + " Check Trello: \(stuck) of the cards may be there already.")
             return true
         }
@@ -350,14 +388,14 @@ final class TrelloNoteModel {
         learn(from: note.cards.map(\.card))
         let ids = Set(made.map(\.id)), changed = made.filter { $0.before != nil }
         setAdded(added.filter { !ids.contains($0.id) } + made)
-        lastSent = (text: note.text, cards: made.filter { $0.before == nil }.map(\.id), changed: changed)
+        lastSent = (text: note.text, pictures: note.pictures, cards: made.filter { $0.before == nil }.map(\.id), changed: changed)
         say(CardEvent.summary(made.map(\.card), updated: changed.count))
         return true
     }
 
     /// Removes a card the note made, or puts back one it changed.
     private func takeOff(_ one: AddedCard, on board: TrelloBoard, with client: TrelloClient) async throws {
-        if let before = one.before { try await client.update(one.id, from: one.card, to: before, more: one.more, on: board) }
+        if let before = one.before { try await client.update(one.id, from: one.card, to: before, more: one.moreBefore, oldMore: one.more, on: board) }
         else { try await client.delete(one.id) }
     }
 
@@ -372,6 +410,7 @@ final class TrelloNoteModel {
                 let model = TrelloNoteModel.shared
                 guard model.sentCount == mine else { return }
                 model.lastSent = nil
+                model.cleanPictures()
                 if case .sent = model.phase { model.phase = .writing }
             }
         }
@@ -390,7 +429,7 @@ final class TrelloNoteModel {
             for link in links where last.cards.contains(link.card) { CardCalendar.remove(link) }
             setLinks(links.filter { !last.cards.contains($0.card) })
             setAdded(added.filter { one in !last.cards.contains(one.id) && !last.changed.contains { $0.id == one.id } })
-            text = text.isEmpty ? last.text : last.text + "\n" + text
+            giveBack(last.text, last.pictures)
             phase = failed == 0 ? .writing : .failed("\(failed) of the cards couldn't be put back. Check Trello.")
         }
     }
@@ -421,16 +460,21 @@ final class TrelloNoteModel {
     private func read(_ note: WaitingNote, on board: TrelloBoard, with client: TrelloClient) async -> WaitingNote {
         var new = note
         new.ready = true
-        guard P.bool("noteFill", true), let program = Self.program else { return new }
+        guard P.bool("noteFill", true), let program = Self.program else { new.ready = note.pictures.isEmpty; return new }
         let cards = (try? await client.cards(on: board.id)) ?? []
         let clues = CardCalendar.clues() + cards.suffix(200).map { CardClue.card($0) }
+        let images = note.pictures.compactMap(NotePictures.data)
         let question = CardFill.question(note.cards.map(\.card), note: note.text, clues: clues, lessons: lessons, now: Date())
-        guard let answers = await CardFill.ask(question, program: program, mail: P.bool("noteFillMail", true)) else { return new }
+        guard let answers = await CardFill.ask(question, program: program, mail: P.bool("noteFillMail", true), pictures: images) else {
+            new.ready = note.pictures.isEmpty
+            return new
+        }
         for i in new.cards.indices {
             guard let answer = answers.first(where: { $0.card == i + 1 }) else { continue }
             let (card, filled) = CardFill.apply(answer, to: new.cards[i].card, clues: clues, now: Date())
-            new.cards[i] = ReadCard(card: card, filled: filled, seen: true, same: CardMatch.same(answer, clues: clues), classTitle: CardMatch.classTitle(answer, clues: clues))
+            new.cards[i] = CardFill.finish(answer, card, filled, clues: clues)
         }
+        if !images.isEmpty { new.cards += CardFill.pictured(answers, clues: clues, now: Date()) }
         return new
     }
 
@@ -498,7 +542,7 @@ final class TrelloNoteModel {
                 do {
                     if dropped.contains(one.id), let before = one.before {
                         // You had this card before the note changed it, so it stays.
-                        try await client.update(one.id, from: one.card, to: before, more: one.more, on: board)
+                        try await client.update(one.id, from: one.card, to: before, more: one.moreBefore, oldMore: one.more, on: board)
                         if links.contains(where: { $0.card == one.id }) { matchEvent(one, before) }
                         corrected += 1
                     } else if dropped.contains(one.id) {

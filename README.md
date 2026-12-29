@@ -194,7 +194,7 @@ open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
 
 ## Privacy
 
-Veylit runs on your Mac. Your music, clipboard history, files and devices are never uploaded. Notes become cards on Trello. If you let Claude check your cards, your note, your events, your Trello cards and the mail it opens are sent to Claude.
+Veylit runs on your Mac. Your music, clipboard history, files and devices are never uploaded. Notes become cards on Trello. If you let Claude check your cards, your note, your events, your Trello cards, the pictures you paste and the mail it opens are sent to Claude.
 
 Three things do go out:
 

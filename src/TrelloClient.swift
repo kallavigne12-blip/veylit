@@ -119,23 +119,24 @@ struct TrelloClient: Sendable {
         throw TrelloProblem.noBoard
     }
 
-    func create(_ draft: CardDraft, on board: TrelloBoard, calendar: Calendar = .current) async throws -> Card {
+    func create(_ draft: CardDraft, more: String = "", on board: TrelloBoard, calendar: Calendar = .current) async throws -> Card {
         guard let list = board.lists[draft.list.rawValue] else { throw TrelloProblem.noBoard }
         var body = ["idList": list, "name": draft.title, "pos": "bottom"]
         if let due = TrelloClient.due(draft, calendar: calendar) { body["due"] = due }
         if let color = draft.kind.label, let label = board.labels[color] { body["idLabels"] = label }
-        if let place = draft.place, !place.isEmpty { body["desc"] = place }
+        let desc = [draft.place ?? "", more].filter { !$0.isEmpty }.joined(separator: "\n")
+        if !desc.isEmpty { body["desc"] = desc }
         return try await send("POST", "cards", body: body)
     }
 
     /// Sends only what is different, so nothing you changed in Trello is overwritten.
-    /// `more` is what the description says under the room.
-    func update(_ card: String, from old: CardDraft, to new: CardDraft, more: String = "", on board: TrelloBoard, calendar: Calendar = .current) async throws {
+    /// `more` is what the description says under the room, and `oldMore` what it said when that changes too.
+    func update(_ card: String, from old: CardDraft, to new: CardDraft, more: String = "", oldMore: String? = nil, on board: TrelloBoard, calendar: Calendar = .current) async throws {
         var body: [String: String] = [:]
         if new.title != old.title { body["name"] = new.title }
         if new.list != old.list, let list = board.lists[new.list.rawValue] { body["idList"] = list }
         if new.date != old.date || new.hasTime != old.hasTime, let due = TrelloClient.due(new, calendar: calendar) { body["due"] = due }
-        if (new.place ?? "") != (old.place ?? "") { body["desc"] = [new.place ?? "", more].filter { !$0.isEmpty }.joined(separator: "\n") }
+        if (new.place ?? "") != (old.place ?? "") || (oldMore ?? more) != more { body["desc"] = [new.place ?? "", more].filter { !$0.isEmpty }.joined(separator: "\n") }
         guard !body.isEmpty else { return }
         _ = try await raw(request("PUT", "cards/\(card)", body: body))
     }

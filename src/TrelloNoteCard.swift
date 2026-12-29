@@ -71,6 +71,7 @@ struct TrelloNoteCard: View {
             }
             NoteFoot()
         }
+        .modifier(PastesPictures())
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { typing = true } }
     }
 
@@ -82,12 +83,14 @@ struct TrelloNoteCard: View {
                 .scrollContentBackground(.hidden).scrollIndicators(.never)
                 .focused($typing)
                 .onExitCommand { IslandController.shared?.collapse() }
-            if note.text.isEmpty {
+            if note.text.isEmpty, note.pictures.isEmpty {
                 // The editor keeps 5 points free on its left.
-                Text("exam stats 12 feb 30%, meeting mardi 14h").font(.system(size: 14)).foregroundStyle(Ink.quaternary)
+                Text("exam stats 12 feb 30%, meeting mardi 14h, or paste a picture").font(.system(size: 14)).foregroundStyle(Ink.quaternary)
                     .padding(.leading, 5).allowsHitTesting(false)
             }
         }
+        .padding(.trailing, note.pictures.isEmpty ? 0 : CGFloat(note.pictures.count) * (40 + Space.xs) + Space.s)
+        .overlay(alignment: .trailing) { NotePictureStrip() }
         .padding(.horizontal, Space.s).padding(.vertical, Space.s)
         .frame(height: Self.editor)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Ink.well))
@@ -222,6 +225,10 @@ private struct CheckRow: View {
                     Text("AI didn't check this one").font(.system(size: 11.5)).foregroundStyle(Ink.alarm).lineLimit(1).fixedSize()
                 }
                 Spacer(minLength: 0)
+                if let mail = one.mail, let url = URL(string: mail) {
+                    Button { NSWorkspace.shared.open(url) } label: { Image(systemName: "envelope").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Ink.focus) }
+                        .buttonStyle(IconButtonStyle(size: 20)).help("Open the email this came from").accessibilityLabel("Open the email this came from")
+                }
                 Image(systemName: "mappin").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.quaternary)
                 TextField("No room", text: Binding(get: { card.place ?? "" }, set: { text in
                     guard text != (card.place ?? "") else { return }
@@ -252,14 +259,14 @@ private struct NoteFoot: View {
             Spacer(minLength: 0)
             if note.canUndo { Button("Undo") { note.undo() }.buttonStyle(ChipButtonStyle()) }
             else if !note.waiting.isEmpty { Button("Undo") { note.takeBack() }.buttonStyle(ChipButtonStyle()).help("Get the note back").disabled(note.phase == .sending) }
-            else if note.connected, note.drafts.isEmpty, !note.added.isEmpty {
+            else if note.connected, note.drafts.isEmpty, note.pictures.isEmpty, !note.added.isEmpty {
                 Button("Check \(note.added.count)") { withAnimation(Motion.pick(Motion.morph)) { note.checking = true } }
                     .buttonStyle(ChipButtonStyle(tinted: Ink.focus)).help(CardCheck.title(note.added.count))
             }
             if !note.connected {
                 Button("Connect Trello…") { AppDelegate.shared?.openSettings(pane: .notes) }.buttonStyle(ChipButtonStyle(tinted: Ink.focus))
-            } else if (!note.canUndo && note.waiting.isEmpty) || !note.drafts.isEmpty {
-                Button(note.drafts.count > 1 ? "Create \(note.drafts.count) cards  ⌘↩" : "Create card  ⌘↩") { note.send() }
+            } else if (!note.canUndo && note.waiting.isEmpty) || !note.drafts.isEmpty || !note.pictures.isEmpty {
+                Button(!note.pictures.isEmpty ? "Read and create  ⌘↩" : note.drafts.count > 1 ? "Create \(note.drafts.count) cards  ⌘↩" : "Create card  ⌘↩") { note.send() }
                     .buttonStyle(ChipButtonStyle(prominent: note.canSend, tint: Ink.focus))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!note.canSend)
@@ -297,7 +304,10 @@ private struct NoteStatus: View {
         case .failed(let text): line(text, Ink.alarm)
         case .writing:
             let reading = TrelloNoteModel.shared.reading
-            if reading > 0 {
+            if TrelloNoteModel.shared.readsPicture {
+                ProgressView().controlSize(.small)
+                line("Claude is reading your picture, then the cards go to Trello…", Ink.secondary)
+            } else if reading > 0 {
                 ProgressView().controlSize(.small)
                 line(reading == 1 ? "Claude is checking your card, then it goes to Trello…" : "Claude is checking \(reading) cards, then they go to Trello…", Ink.secondary)
             } else { line(quiet, Ink.tertiary) }
@@ -387,7 +397,7 @@ struct TrelloSettings: View {
                 }
             }
         } footer: {
-            Text("Before a card goes to Trello, Claude corrects a wrong list, title or date, and looks for a missing date, time or room in your next eight weeks of events, your Trello cards and your mail. It never changes what you set by hand. If it doesn't answer within two minutes, the card goes to Trello as it is. It uses your Claude plan through Claude Code, so your note, those events, those cards and the mail it opens are sent to Claude. In Gmail it can only search and read, through the Gmail connector of your Claude account.")
+            Text("Before a card goes to Trello, Claude corrects a wrong list, title or date, and looks for a missing date, time or room in your next eight weeks of events, your Trello cards and your mail. It never changes what you set by hand. If it doesn't answer within two minutes, the card goes to Trello as it is. It uses your Claude plan through Claude Code, so your note, those events, those cards, the pictures you paste and the mail it opens are sent to Claude. In Gmail it can only search and read, through the Gmail connector of your Claude account.")
                 .font(.caption).foregroundStyle(.secondary)
         }
 

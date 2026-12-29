@@ -21,6 +21,9 @@ struct AddedCard: Codable, Equatable, Identifiable, Sendable {
     var seen = false
     /// The card before the note changed it. Nil when the note made the card.
     var before: CardDraft?
+    var moreBefore = ""
+    /// The email an answer came from.
+    var mail: String?
     /// The course's regular class in the calendar.
     var classTitle: String?
 }
