@@ -487,7 +487,7 @@ private struct TabPill: View {
     var body: some View {
         Button { IslandModel.shared.select(tab) } label: {
             HStack(spacing: 5) {
-                Image(systemName: tab.symbol).symbolRenderingMode(tab == .focus ? .monochrome : .hierarchical).font(.system(size: 12, weight: .semibold))
+                Image(systemName: tab.symbol).symbolRenderingMode(tab == .focus || tab == .needs ? .monochrome : .hierarchical).font(.system(size: 12, weight: .semibold))
                 if named {
                     Text(tab.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
                         .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
