@@ -72,7 +72,7 @@ let rows = UsageMath.rows(use, week: w, rate: 1, now: later)
 func row(_ k: String) -> UsageRow { rows.first { $0.key == k }! }
 check(row("/w/first-app").share == 6 && row("/w/first-app").runs == 1 && row("mail").runs == 2 && row("rest").share == 7, "the split")
 check(close(row("mail").usual ?? 0, 2) && row("mail").isOver && close(row("mail").times ?? 0, 3), "three times the usual")
-check(row("mail").dots() == (2, 4) && row("cards").usual == nil && row("cards").dots() == (1, 0), "hollow dots only with something to compare")
+check(row("mail").dots() == (2, 4) && row("cards").usual == nil && row("cards").dots() == (1, 0), "grey dots only with something to compare")
 let tight = UsageMath.rows(use, week: w, rate: 0.1, now: later)
 check(close(tight.reduce(0) { $0 + $1.share }, 20) && tight.allSatisfy { $0.share >= 0 }, "never more than Claude says")
 check(UsageMath.rows([], week: UsageWeek(percent: 0, resets: week.resets, read: later), rate: nil, now: later).allSatisfy { $0.share == 0 && $0.dots() == (0, 0) }, "an empty week")

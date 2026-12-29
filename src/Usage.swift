@@ -123,8 +123,8 @@ struct UsageRow: Equatable, Identifiable {
     var isOver: Bool { usual.map { share > $0 * 1.5 && share - $0 >= 2 } ?? false }
     var times: Double? { isOver ? usual.flatMap { $0 >= 0.3 ? share / $0 : nil } : nil }
 
-    /// One dot is one percent. The hollow ones are above the ordinary share.
-    func dots(_ width: Int = 25) -> (full: Int, hollow: Int) {
+    /// One dot is one percent. The ones in `over` are above the ordinary share.
+    func dots(_ width: Int = 25) -> (full: Int, over: Int) {
         let all = share < 0.25 ? 0 : min(width, max(1, Int(share.rounded())))
         guard isOver, let usual else { return (all, 0) }
         let full = min(all, max(1, Int(usual.rounded())))

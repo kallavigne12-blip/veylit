@@ -105,10 +105,11 @@ struct UsageDots: View {
                         c.fill(Path(roundedRect: CGRect(x: bar.minX, y: bar.minY, width: max(dot, bar.width * min(1, week.percent / 100)), height: dot), cornerRadius: dot / 2), with: .color(.white))
                     }
                     for (r, line) in lines.enumerated() {
-                        for i in 0..<(line.full + line.hollow) {
+                        for i in 0..<25 {
                             let box = CGRect(x: CGFloat(i) * step, y: first + step * CGFloat(r), width: dot, height: dot)
-                            if i < line.full { c.fill(Path(ellipseIn: box), with: .color(.white)) }
-                            else { c.stroke(Path(ellipseIn: box.insetBy(dx: 0.7, dy: 0.7)), with: .color(.white), lineWidth: 1.4) }
+                            // Full up to the usual share, grey above it, and empty to the end of the bar.
+                            if i < line.full + line.over { c.fill(Path(ellipseIn: box), with: .color(.white.opacity(i < line.full ? 1 : 0.5))) }
+                            else { c.stroke(Path(ellipseIn: box.insetBy(dx: 0.5, dy: 0.5)), with: .color(.white.opacity(0.75)), lineWidth: 1) }
                         }
                     }
                 }
@@ -136,7 +137,7 @@ struct UsagePane: View {
                     else { Text(m.checking ? "Looking…" : m.problem ?? "Not read yet") }
                 }
             } footer: {
-                Text("The bar is your whole week. In the rows under it, each dot is 1% of your week. Hollow dots are above what that automation usually takes.")
+                Text("The bar is your whole week. In the rows under it, each dot is 1% of your week. Grey dots are above what that automation usually takes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if m.current != nil, !m.rows.isEmpty {
@@ -148,14 +149,14 @@ struct UsagePane: View {
                                 Text(Self.detail(row)).font(.caption).foregroundStyle(row.isOver ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                             }
                             Spacer()
-                            Text(Self.percent(row.share)).monospacedDigit().foregroundStyle(.secondary)
+                            Text(m.learning && row.key == UsageRow.rest ? "Not known yet" : Self.percent(row.share)).monospacedDigit().foregroundStyle(.secondary)
                             Button { m.moveUp(row) } label: { Image(systemName: "chevron.up") }
                                 .buttonStyle(.borderless).help("Move up").accessibilityLabel("Move \(row.name) up")
                                 .disabled(row.id == m.rows.first?.id || row.key == UsageRow.other)
                         }
                     }
                 } header: { Text("Rows, from top to bottom") } footer: {
-                    Text((m.learning ? "The split is still rough. It gets closer over the next few days. " : "")
+                    Text((m.learning ? "The split is still rough: until Veylit has seen your week move a little, chats and cloud work count with your projects. " : "")
                          + "Claude only shares one number for the whole week, so each part is an estimate, from the size of the work done on this Mac. Chats and cloud is what's left, and can't be split.")
                         .font(.caption).foregroundStyle(.secondary)
                 }

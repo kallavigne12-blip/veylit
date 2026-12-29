@@ -95,7 +95,7 @@ those, download the latest version once by hand.
 - **Locked screen.** A live sky that follows the sun, the moon and the weather, with the news, what's next and what
   happened while you were away. Your calendar only shows as Class or Busy. Press a key and it steps aside for your password.
 - **Claude usage.** A bar on the locked screen shows how much of your Claude week is used, with a row of dots for each
-  automation and project. Hollow dots mean more than usual. Settings, Claude Usage has the names, and ways to use less.
+  automation and project. Grey dots mean more than usual. Settings, Claude Usage has the names, and ways to use less.
 - **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
 
 ## Performance
