@@ -305,8 +305,8 @@ enum CardFill {
     static let neverTools = ["send_message", "reply", "forward", "create_draft", "update_draft", "delete_draft", "trash_message", "trash_thread", "mark_message_spam", "mark_thread_spam"].map { "mcp__claude_ai_Gmail__" + $0 }
 
     /// With mail or pictures, Claude Code prints one JSON per line. The first one says which tools it has.
-    static func arguments(mail: Bool, pictures: Bool = false) -> [String] {
-        let base = ["-p", "--model", "opus", "--effort", "low", "--output-format", mail || pictures ? "stream-json" : "json", "--json-schema", schema, "--system-prompt", rules,
+    static func arguments(mail: Bool, pictures: Bool = false, model: String = "opus") -> [String] {
+        let base = ["-p", "--model", model, "--effort", "low", "--output-format", mail || pictures ? "stream-json" : "json", "--json-schema", schema, "--system-prompt", rules,
                             "--tools", "", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
                     // Anything that isn't allowed below is refused.
                     "--permission-mode", "dontAsk"]
@@ -341,13 +341,13 @@ enum CardFill {
     }
 
     /// Nil when Claude can't be asked or doesn't answer in time. The question goes through a pipe, so other apps can't read it.
-    static func ask(_ question: String, program: String, mail: Bool = false, pictures: [Data] = [], seconds: Double = 120) async -> Reply? {
-        guard let data = await run(message(question, pictures), program: program, arguments: arguments(mail: mail, pictures: !pictures.isEmpty), mail: mail, seconds: seconds) else { return nil }
+    static func ask(_ question: String, program: String, mail: Bool = false, pictures: [Data] = [], model: String = "opus", seconds: Double = 120) async -> Reply? {
+        guard let data = await run(message(question, pictures), program: program, arguments: arguments(mail: mail, pictures: !pictures.isEmpty, model: model), mail: mail, seconds: seconds, kind: .cards) else { return nil }
         return read(data).map { Reply(answers: $0, sawMail: sawMail(data)) }
     }
 
     /// What Claude Code printed, or nil when it failed or took too long.
-    static func run(_ input: Data, program: String, arguments: [String], mail: Bool, seconds: Double) async -> Data? {
+    static func run(_ input: Data, program: String, arguments: [String], mail: Bool, seconds: Double, kind: UsageRun.Kind? = nil) async -> Data? {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .utility).async {
                 let p = Process(), into = Pipe(), out = Pipe()
@@ -369,6 +369,7 @@ enum CardFill {
                 let data = out.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
                 stop.cancel()
+                if let kind { UsageLog.add(UsageLog.run(kind, data, finished: p.terminationStatus == 0)) }
                 done.resume(returning: p.terminationStatus == 0 ? data : nil)
             }
         }

@@ -77,6 +77,8 @@ func draw() {
         BrainModel.shared.pretend([.init(id: "1", title: "ABC1234 - Made-up course", start: at.addingTimeInterval(2520), end: at.addingTimeInterval(9720), place: "B-204"),
                                    .init(id: "2", title: "Dentist", start: at.addingTimeInterval(12000), end: at.addingTimeInterval(15000)),
                                    .init(id: "3", title: "ABC4321", start: at.addingTimeInterval(80000), end: at.addingTimeInterval(90000))], [], [])
+        UsageModel.shared.pretend(54, [UsageRow(key: "/x/first-app", share: 19, runs: 9), UsageRow(key: UsageRow.rest, share: 13), UsageRow(key: "/x/second-app", share: 7, runs: 3),
+                                       UsageRow(key: UsageRow.mail, share: 12, usual: 4, runs: 31, failed: 1), UsageRow(key: UsageRow.cards, share: 3, usual: 3, runs: 8)])
         LockSky.shared.pretend(at, weather: LockWeather(degrees: -3, code: code, cover: cover, read: Date()),
                                world: [Headline(title: "Trade talks enter a second day", date: at.addingTimeInterval(-1200)), Headline(title: "A made-up headline that is long enough to need two whole lines", date: at.addingTimeInterval(-4000))],
                                news: [Headline(title: "City opens its new waterfront tram line", date: at.addingTimeInterval(-2100)), Headline(title: "Researchers map a deep ocean trench", date: at.addingTimeInterval(-7300))],

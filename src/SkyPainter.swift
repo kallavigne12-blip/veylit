@@ -34,11 +34,11 @@ struct SkyMoment: Equatable, Sendable {
         moon = age - age.rounded(.down)
     }
 
-    /// Where the sun is drawn. Across is 0 to 1.6, down is 0 to 1. It stays left of the widgets and the clock.
+    /// Where the sun is drawn. Across is 0 to 1.6, down is 0 to 1. It stays under the dots, the clock and the widgets.
     var sun: (x: Double, y: Double) {
-        let x = 0.14 + 0.48 * max(-0.2, min(1.2, day))
+        let x = 0.14 + 0.75 * max(-0.2, min(1.2, day))
         guard altitude > 0 else { return (x, 0.88 - altitude * 0.03) }
-        return (x, 0.88 - 0.75 * sin(altitude * .pi / 180) / max(0.05, sin(highest * .pi / 180)))
+        return (x, 0.88 - 0.43 * sin(altitude * .pi / 180) / max(0.05, sin(highest * .pi / 180)))
     }
 }
 
@@ -151,7 +151,7 @@ enum SkyPainter {
     static func paint(_ m: SkyMoment, cover: Double, gloom: Double, drift: Double, width: Int = 1440, height: Int = 900) -> SkyPicture {
         let c = colours(m), sun = m.sun, wide = Float(width) / Float(height)
         let sx = Float(sun.x), sy = Float(sun.y), dark = smooth(-3, -10, Float(m.altitude))
-        let moonAt = (x: Float(0.28), y: Float(0.2)), angle = Float(m.moon) * 2 * .pi
+        let moonAt = (x: Float(0.3), y: Float(0.44)), angle = Float(m.moon) * 2 * .pi
         let moonOn = dark * smooth(0.02, 0.06, (1 - cos(angle)) / 2)
         let cosT: Float = cos(24 * .pi / 180), sinT: Float = sin(24 * .pi / 180)
         // Golden when it's low, and gone once it has set.

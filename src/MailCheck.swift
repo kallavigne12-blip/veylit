@@ -29,8 +29,8 @@ enum MailCheck {
     "why":{"type":"string"},"draft":{"type":"string"}}}}}}
     """
 
-    static func arguments() -> [String] {
-        ["-p", "--model", "sonnet", "--effort", "low", "--output-format", "stream-json", "--verbose", "--json-schema", schema, "--system-prompt", rules,
+    static func arguments(model: String = "sonnet") -> [String] {
+        ["-p", "--model", model, "--effort", "low", "--output-format", "stream-json", "--verbose", "--json-schema", schema, "--system-prompt", rules,
          "--tools", "", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk", "--max-turns", "30",
          "--allowedTools", CardFill.mailTools.joined(separator: ","), "--disallowedTools", CardFill.neverTools.joined(separator: ",")]
     }
@@ -52,18 +52,18 @@ enum MailCheck {
 
     enum Outcome: Equatable { case mails([BrainState.Mail]), noGmail, noAnswer }
 
-    static func ask(program: String, now: Date = Date(), calendar: Calendar = .current, seconds: Double = 300) async -> Outcome {
+    static func ask(program: String, model: String = "sonnet", now: Date = Date(), calendar: Calendar = .current, seconds: Double = 300) async -> Outcome {
         let question = "Now: \(CardFill.stamp("EEEE yyyy-MM-dd HH:mm", calendar).string(from: now)). Which emails wait for my answer?"
-        guard let data = await CardFill.run(Data(question.utf8), program: program, arguments: arguments(), mail: true, seconds: seconds) else { return .noAnswer }
+        guard let data = await CardFill.run(Data(question.utf8), program: program, arguments: arguments(model: model), mail: true, seconds: seconds, kind: .mail) else { return .noAnswer }
         // Without Gmail, an empty answer would look like good news.
         guard CardFill.sawMail(data) else { return .noGmail }
         return read(data).map(Outcome.mails) ?? .noAnswer
     }
 
-    /// Each look uses your Claude plan: once an hour in the day, or when you open the tab and the last look is old.
-    static func isDue(_ last: Date?, now: Date, opened: Bool, calendar: Calendar = .current) -> Bool {
+    /// Each look uses your Claude plan: once an hour in the day (or as often as you chose), or when you open the tab and the last look is old.
+    static func isDue(_ last: Date?, now: Date, opened: Bool, every hours: Int = 1, calendar: Calendar = .current) -> Bool {
         let passed = last.map { now.timeIntervalSince($0) } ?? .infinity
         if opened { return passed >= 10 * 60 }
-        return passed >= 3600 && (7..<23).contains(calendar.component(.hour, from: now))
+        return hours > 0 && passed >= Double(hours) * 3600 && (7..<23).contains(calendar.component(.hour, from: now))
     }
 }

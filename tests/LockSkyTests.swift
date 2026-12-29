@@ -16,7 +16,7 @@ check(moment(at(29, 16, 38)).day < 1 && moment(at(29, 17, 0)).day > 1, "sunset")
 check(abs(moment(at(29, 12, 20)).altitude - 23.1) < 0.6, "the winter sun stays low")
 check(abs(moment(at(21, 13, 18, month: 6)).altitude - 69.8) < 0.8, "and the summer sun gets high")
 check(moment(at(29, 23)).altitude < -30, "night")
-for h in 0..<24 { let s = moment(at(29, h)).sun; check(s.x < 0.8, "the sun stays clear of the clock and the widgets") }
+for h in 0..<24 { let s = moment(at(29, h)).sun; check(s.x < 1.1 && s.y > 0.42, "the sun stays under the dots, the clock and the widgets") }
 // Full moon on 24 December 2026, new moon on 7 January 2027.
 check(abs(moment(at(23, 20)).moon - 0.5) < 0.04, "full moon")
 let new = moment(at(7, 15, month: 1, year: 2027)).moon

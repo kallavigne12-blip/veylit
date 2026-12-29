@@ -505,7 +505,7 @@ final class TrelloNoteModel {
         let images = note.pictures.compactMap(NotePictures.data)
         let question = CardFill.question(note.cards.map(\.card), note: note.text, clues: clues, lessons: lessons, now: Date())
         let wantsMail = P.bool("noteFillMail", true)
-        guard let reply = await CardFill.ask(question, program: program, mail: wantsMail, pictures: images) else {
+        guard let reply = await CardFill.ask(question, program: program, mail: wantsMail, pictures: images, model: P.defaults.string(forKey: "cardModel") ?? "opus") else {
             new.ready = note.pictures.isEmpty
             return new
         }

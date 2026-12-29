@@ -94,6 +94,8 @@ those, download the latest version once by hand.
 - **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. Settings › General lists them.
 - **Locked screen.** A live sky that follows the sun, the moon and the weather, with the news, what's next and what
   happened while you were away. Your calendar only shows as Class or Busy. Press a key and it steps aside for your password.
+- **Claude usage.** A bar on the locked screen shows how much of your Claude week is used, with a row of dots for each
+  automation and project. Hollow dots mean more than usual. Settings, Claude Usage has the names, and ways to use less.
 - **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
 
 ## Performance
@@ -169,6 +171,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/AudioOutputs.swift` | Output device list and switching |
 | `src/Engines.swift` | Now-playing stream, volume/brightness/battery, calendar |
 | `src/LockCards.swift` | Lock-screen widget |
+| `src/Usage.swift` | Where your Claude plan goes: reads sizes only, from Claude Code's logs |
 | `src/Live.swift` | Alerts, alarms, live activities and notification mirroring |
 | `src/Banners.swift` | Tells real notifications apart from desktop widgets, and announces each one once |
 | `src/Activities.swift` | Focus, note and shelf model; App Intents |

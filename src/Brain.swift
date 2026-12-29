@@ -37,6 +37,7 @@ final class BrainModel {
     func start() {
         if let data = try? Data(contentsOf: Self.file) { found = (try? JSONDecoder().decode([BrainState.Mail].self, from: data)) ?? [] }
         tried = checked
+        UsageModel.shared.start()
         let t = Timer(timeInterval: 60, repeats: true) { _ in MainActor.assumeIsolated { BrainModel.shared.tick() } }
         t.tolerance = 15
         RunLoop.main.add(t, forMode: .common)
@@ -46,7 +47,8 @@ final class BrainModel {
 
     private func tick() {
         readCards(after: 300)
-        if !P.testCopy, !LockCards.isLocked, !Activities.shared.privacy, MailCheck.isDue(tried, now: Date(), opened: false) { checkMail() }
+        if !P.testCopy, !LockCards.isLocked, !Activities.shared.privacy, MailCheck.isDue(tried, now: Date(), opened: false, every: P.defaults.object(forKey: "mailEvery") as? Int ?? 1) { checkMail() }
+        if !LockCards.isLocked { UsageModel.shared.refresh() }
     }
 
     /// The Today tab opened.
@@ -82,7 +84,7 @@ final class BrainModel {
         checking = true
         tried = Date()
         Task {
-            let outcome = await MailCheck.ask(program: program)
+            let outcome = await MailCheck.ask(program: program, model: P.defaults.string(forKey: "mailModel") ?? "sonnet")
             checking = false
             guard Self.wantsMail else { return }
             switch outcome {

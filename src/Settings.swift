@@ -6,7 +6,7 @@ import SwiftUI
 import ServiceManagement
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, island, media, today, devices, drop, clipboard, notes, privacy, lockScreen, about
+    case general, island, media, today, devices, drop, clipboard, notes, privacy, lockScreen, usage, about
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -20,6 +20,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .notes: return "Notes"
         case .privacy: return "Privacy"
         case .lockScreen: return "Lock Screen"
+        case .usage: return "Claude Usage"
         case .about: return "About"
         }
     }
@@ -35,6 +36,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .notes: return "square.and.pencil"
         case .privacy: return "hand.raised.fill"
         case .lockScreen: return "lock.fill"
+        case .usage: return "circle.grid.3x3.fill"
         case .about: return "info.circle.fill"
         }
     }
@@ -50,6 +52,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .notes: return .yellow
         case .privacy: return .indigo
         case .lockScreen: return .purple
+        case .usage: return .orange
         case .about: return .gray
         }
     }
@@ -63,7 +66,7 @@ struct SettingsRoot: View {
             List(selection: $pane) {
                 Section { ForEach([SettingsPane.general, .island]) { row($0) } }
                 Section { ForEach([SettingsPane.media, .today, .devices, .drop, .clipboard, .notes].filter { $0 != .drop || Fork.showsDrop }) { row($0) } }
-                Section { ForEach([SettingsPane.privacy, .lockScreen, .about]) { row($0) } }
+                Section { ForEach([SettingsPane.privacy, .lockScreen, .usage, .about]) { row($0) } }
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(210)
@@ -80,6 +83,7 @@ struct SettingsRoot: View {
                 case .notes: NotesPane()
                 case .privacy: PrivacyPane()
                 case .lockScreen: LockPane()
+                case .usage: UsagePane()
                 case .about: AboutPane()
                 }
             }

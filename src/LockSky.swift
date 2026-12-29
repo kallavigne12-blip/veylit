@@ -147,6 +147,7 @@ final class LockSky {
     private func refresh() {
         now = Date()
         battery = WakeTint.batteryPercent()
+        UsageModel.shared.refresh()
         if now.timeIntervalSince(painted) > 240 { paint() }
         if now.timeIntervalSince(askedWeather) > 900 {
             askedWeather = now
@@ -330,7 +331,10 @@ struct LockSkyView: View {
                 }
                 .frame(width: 340)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 36).padding(.top, 92)
+                .padding(.trailing, 36).padding(.top, Self.top(geo.size.height))
+                UsageDots()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 36).padding(.top, Self.top(geo.size.height))
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -338,6 +342,12 @@ struct LockSkyView: View {
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
         .coordinateSpace(name: "sky")
+    }
+
+    /// The dots and the widgets start where the letters of the date start, which is a little under the top of their line.
+    static func top(_ height: CGFloat) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 24, weight: .semibold)
+        return (height * 0.14 + font.ascender - font.capHeight).rounded()
     }
 
     /// The hour and minutes, as the lock screen writes them: no AM or PM.
