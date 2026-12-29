@@ -425,13 +425,16 @@ final class SystemMonitor {
 
 // MARK: - Calendar
 
-private final class CalendarQueryStore: @unchecked Sendable { let store = EKEventStore() }
+private final class CalendarQueryStore: @unchecked Sendable {
+    let store: EKEventStore
+    init(_ store: EKEventStore = EKEventStore()) { self.store = store }
+}
 
 @MainActor
 final class CalendarEngine {
     static let shared = CalendarEngine()
     private let store = EKEventStore()
-    private let queryStore = CalendarQueryStore()
+    private var queryStore = CalendarQueryStore()
     private let queue = DispatchQueue(label: "veylit.calendar", qos: .utility)
     private let log = Logger(subsystem: "app.veylit.mac", category: "calendar")
     private var timer: Timer?
@@ -462,6 +465,9 @@ final class CalendarEngine {
         }
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess, .authorized:
+            awaitingAccountReturn = false
+            model.connected = true; model.denied = false; load()
+        case .notDetermined where CardCalendar.allowed:
             awaitingAccountReturn = false
             model.connected = true; model.denied = false; load()
         case .notDetermined:
@@ -534,7 +540,14 @@ final class CalendarEngine {
         }
         if granted || after == .fullAccess || after == .authorized {
             CalendarModel.shared.denied = false
-            refresh()
+            Task {
+                await CardCalendar.grant()
+                queryStore = CalendarQueryStore(await CardCalendar.openStore())
+                loading = false
+                refresh()
+                TrelloNoteModel.shared.lookAtCalendar()
+                TrelloNoteModel.shared.refresh()
+            }
             return
         }
         // Stay on the failure UI. refresh() would treat .notDetermined as a fresh Connect prompt.

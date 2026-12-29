@@ -1,5 +1,6 @@
 // The free time between plans, the deadlines, and what Now Playing remembers.
 import AppKit
+import EventKit
 
 @MainActor
 func check(_ condition: Bool, _ message: String) {
@@ -76,6 +77,7 @@ func runTests() throws {
     let keys = EditMenu.make().items.flatMap { $0.submenu?.items ?? [] }
     check(keys.contains { $0.keyEquivalent == "v" && $0.action == #selector(NSText.paste(_:)) && $0.target == nil && $0.keyEquivalentModifierMask == .command }, "⌘V reaches the text boxes in Settings")
     check(!P.drop && !IslandTab.bar.contains(.drop) && IslandTab.bar.contains(.shelf), "no Drop, and the Shelf stays")
+    check(CardCalendar.allows(.notDetermined, granted: true) && !CardCalendar.allows(.notDetermined, granted: false) && !CardCalendar.allows(.denied, granted: true), "a yes counts at once, and a later no wins")
     print("PASS: free time, deadlines, and Now Playing")
     exit(0)
 }

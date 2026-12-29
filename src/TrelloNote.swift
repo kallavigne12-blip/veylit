@@ -6,6 +6,7 @@
 import AppKit
 @preconcurrency import EventKit
 import Observation
+import os
 import Security
 import SwiftUI
 
@@ -40,13 +41,37 @@ enum TrelloVault {
 
 // MARK: - The calendar
 
+enum CalendarProblem: Error {
+    case closed, refused(String)
+    var text: String {
+        switch self {
+        case .closed: return "Connect your calendar in Settings > Notes, then try again."
+        case .refused(let why): return "Your calendar didn't take it. " + why
+        }
+    }
+}
+
 @MainActor
 enum CardCalendar {
-    private static let store = EKEventStore()
+    private static var store = EKEventStore()
+    /// You just said yes. macOS can go on answering "not asked yet" to an app that is already open.
+    private static var granted = false
 
-    static var allowed: Bool {
-        let status = EKEventStore.authorizationStatus(for: .event)
-        return status == .fullAccess || status == .authorized
+    static var allowed: Bool { allows(EKEventStore.authorizationStatus(for: .event), granted: granted) }
+    static func allows(_ status: EKAuthorizationStatus, granted: Bool) -> Bool {
+        status == .fullAccess || status == .authorized || (granted && status == .notDetermined)
+    }
+
+    /// A store made before the answer can stay empty, so a new one takes its place.
+    static func grant() async {
+        granted = true
+        store = await openStore()
+    }
+    /// Asking again shows nothing once you have answered.
+    static func openStore() async -> EKEventStore {
+        let new = EKEventStore()
+        _ = try? await new.requestFullAccessToEvents()
+        return new
     }
 
     /// Calendars that events can be added to.
@@ -67,8 +92,10 @@ enum CardCalendar {
         let all = choices
         if let id = P.defaults.string(forKey: "noteCalendar"), let picked = all.first(where: { $0.calendarIdentifier == id }) { return picked }
         let google = all.filter(isGoogle)
-        // Google names the main calendar after the account.
-        return google.first { $0.title.contains("@") || $0.title == $0.source?.title } ?? google.first ?? store.defaultCalendarForNewEvents
+        // Google names the main calendar after the account. Someone who shares theirs with you has an address for a name too.
+        let usual = store.defaultCalendarForNewEvents
+        return google.first { $0.title == $0.source?.title } ?? google.first { $0.calendarIdentifier == usual?.calendarIdentifier }
+            ?? google.first { $0.title.contains("@") } ?? google.first ?? usual
     }
 
     /// What the AI can look through: the next eight weeks, without guests or descriptions.
@@ -93,7 +120,8 @@ enum CardCalendar {
         // An all-day event starts at midnight: a week before, at 9 in the morning.
         event.addAlarm(EKAlarm(relativeOffset: (-7 * 24 + 9) * 3600))
         try store.save(event, span: .thisEvent, commit: true)
-        return event.eventIdentifier ?? ""
+        guard let id = event.eventIdentifier, !id.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        return id
     }
 
     private static func find(_ link: CardEvent) -> EKEvent? {
@@ -103,6 +131,8 @@ enum CardCalendar {
         let near = store.predicateForEvents(withStart: start, end: start.addingTimeInterval(86400), calendars: nil)
         return store.events(matching: near).first { $0.isAllDay && $0.title == link.title }
     }
+
+    static func has(_ link: CardEvent) -> Bool { allowed && find(link) != nil }
 
     /// An event you already have for it, so it isn't added twice.
     static func existing(_ title: String, on date: Date, card: String) -> CardEvent? {
@@ -517,12 +547,17 @@ final class TrelloNoteModel {
     /// Asks Trello for the cards nobody has checked yet.
     func refresh() {
         schedule = CardCalendar.clues()
-        guard !added.isEmpty, phase != .sending, let board, let client = client() else { return }
+        guard phase != .sending, let board, let client = client() else { return }
         let start = Date()
         Task {
             guard let cards = try? await client.cards(on: board.id), phase != .sending else { return }
             // A card made while Trello was answering isn't in the answer, and it isn't gone either.
-            let now = CardCheck.refreshed(added.filter { $0.added < start }, cards, on: board) + added.filter { $0.added >= start }
+            var now = CardCheck.refreshed(added.filter { $0.added < start }, cards, on: board) + added.filter { $0.added >= start }
+            // Evaluations on the board that never reached the calendar come back, so none gets lost.
+            if CardCalendar.allowed {
+                now += CardCheck.forgotten(cards, on: board, known: Set(now.map(\.id) + links.map(\.card)), now: start)
+                    .filter { one in one.card.date.map { CardCalendar.existing(one.card.title, on: $0, card: one.id) == nil } ?? false }
+            }
             // What changed in Trello is newer than a correction you haven't confirmed.
             for one in now where added.contains(where: { $0.id == one.id && $0.card != one.card }) { fixed[one.id] = nil }
             if now != added { withAnimation(Motion.pick(Motion.morph)) { setAdded(now) } }
@@ -552,7 +587,7 @@ final class TrelloNoteModel {
         asksForDate = false
         // Without a calendar there is nowhere to put it, so it stays under the note.
         if checked(one).list == .evaluations, !dropped.contains(one.id), !(CardCalendar.allowed && CardCalendar.target != nil) {
-            phase = .failed("Connect your calendar in Settings > Notes first.")
+            phase = .failed(CalendarProblem.closed.text)
             return
         }
         finish([one])
@@ -572,26 +607,28 @@ final class TrelloNoteModel {
                     if dropped.contains(one.id), let before = one.before {
                         // You had this card before the note changed it, so it stays.
                         try await client.update(one.id, from: one.card, to: before, more: one.moreBefore, oldMore: one.more, on: board)
-                        if links.contains(where: { $0.card == one.id }) { matchEvent(one, before) }
+                        if links.contains(where: { $0.card == one.id }) { try matchEvent(one, before) }
                         corrected += 1
                     } else if dropped.contains(one.id) {
                         try await client.archive(one.id)
-                        matchEvent(one, nil)
+                        try matchEvent(one, nil)
                         corrected += 1
                     } else {
                         if new != one.card {
                             try await client.update(one.id, from: one.card, to: new, more: one.more, on: board)
                             corrected += 1
                             if let lesson = CardLesson(from: one.card, to: new) { learn([lesson]) }
+                            // Trello has it now, also if the calendar fails below.
+                            setAdded(added.map { var card = $0; if card.id == one.id { card.card = new }; return card })
                         }
-                        // Evaluations go in the calendar here, and nowhere else.
-                        matchEvent(one, new)
+                        // Evaluations go in the calendar here, and nowhere else. Without its event, one stays in the check.
+                        try matchEvent(one, new)
                         if new.list == .evaluations, let date = new.date, date >= Calendar.current.startOfDay(for: Date()) {
                             if links.contains(where: { $0.card == one.id }) { events += 1 } else { withoutEvent += 1 }
                         }
                     }
                     done.insert(one.id)
-                } catch { why = (error as? TrelloProblem)?.text ?? "Trello sent an answer that can't be read." }
+                } catch { why = (error as? TrelloProblem)?.text ?? (error as? CalendarProblem)?.text ?? "Trello sent an answer that can't be read." }
             }
             // What failed stays in the check, with your corrections.
             setAdded(added.filter { !done.contains($0.id) })
@@ -606,18 +643,32 @@ final class TrelloNoteModel {
     }
 
     /// Only evaluations have an event, so a card can gain or lose one when it changes list.
-    private func matchEvent(_ one: AddedCard, _ new: CardDraft?) {
+    private func matchEvent(_ one: AddedCard, _ new: CardDraft?) throws {
         let link = links.first { $0.card == one.id }
         guard let new, new.list == .evaluations, let date = new.date else {
             if let link { CardCalendar.remove(link); setLinks(links.filter { $0 != link }) }
             return
         }
-        if let link {
-            if let changed = CardCalendar.match(link, new) { setLinks(links.map { $0 == link ? changed : $0 }) }
-        } else if let there = CardCalendar.existing(new.title, on: date, card: one.id) {
+        // Nothing to add for a day that has passed.
+        guard link != nil || date >= Calendar.current.startOfDay(for: Date()) else { return }
+        guard CardCalendar.allowed, CardCalendar.target != nil else { throw CalendarProblem.closed }
+        if let link, CardCalendar.has(link) {
+            guard let changed = CardCalendar.match(link, new) else { throw CalendarProblem.refused("") }
+            setLinks(links.map { $0 == link ? changed : $0 })
+            return
+        }
+        // You confirmed it, so an event that is gone comes back.
+        if let link { setLinks(links.filter { $0 != link }) }
+        if let there = CardCalendar.existing(new.title, on: date, card: one.id) {
             setLinks(links + [there])
-        } else if CardCalendar.allowed, date >= Calendar.current.startOfDay(for: Date()), let id = try? CardCalendar.add(new, on: date, link: one.url) {
+            return
+        }
+        do {
+            let id = try CardCalendar.add(new, on: date, link: one.url)
             setLinks(links + [CardEvent(card: one.id, event: id, title: new.title, day: Calendar.current.startOfDay(for: date))])
+        } catch {
+            Logger(subsystem: "app.veylit.mac", category: "calendar").error("Couldn't save an evaluation: \(error.localizedDescription, privacy: .public)")
+            throw CalendarProblem.refused(error.localizedDescription)
         }
     }
 

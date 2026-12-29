@@ -68,6 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         setupStatusItem()
         hotKeys.start()
+        if Bundle.main.bundleURL.path.hasPrefix("/Volumes/") {
+            // From the disk, the next version you install isn't the one that opens.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                MainActor.assumeIsolated { LiveCenter.shared.post(title: "Veylit is running from the disk", detail: "Quit it, eject the disk, then open it from Applications.", kind: "disk") }
+            }
+        }
         VeylitShortcuts.updateAppShortcutParameters()
     }
 

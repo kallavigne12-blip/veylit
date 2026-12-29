@@ -89,6 +89,12 @@ final class StandIn: URLProtocol {
                                       AddedCard(id: "m", url: nil, added: at(12, 15), card: exam, elsewhere: true)])
     check(list.map(\.id) == ["c1", "b"], "only evaluations wait for a click, soonest first")
 
+    func onBoard(_ id: String, _ list: String, _ due: String?, done: Bool? = nil) -> TrelloClient.Card { .init(id: id, name: id, due: due, idList: list, dueComplete: done) }
+    let lost = CardCheck.forgotten([onBoard("lost", "l3", "2027-01-13T14:00:00.000Z"), onBoard("known", "l3", "2027-01-13T14:00:00.000Z"), onBoard("over", "l3", "2027-01-11T14:00:00.000Z"),
+                                    onBoard("no date", "l3", nil), onBoard("done", "l3", "2027-01-13T14:00:00.000Z", done: true), onBoard("school", "l1", "2027-01-13T14:00:00.000Z")],
+                                   on: board, known: ["known"], now: at(12, 23), calendar: calendar)
+    check(lost.map(\.id) == ["lost"] && lost[0].card.list == .evaluations && lost[0].card.date == at(13, 0), "an evaluation without an event comes back")
+
     StandIn.asked = []
     StandIn.answers["PUT /1/cards/c1"] = (200, "{}")
     try await trello.update("c1", from: exam, to: exam, on: board, calendar: calendar)

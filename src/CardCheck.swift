@@ -54,6 +54,18 @@ enum CardCheck {
         added.filter { $0.card.list == .evaluations && !$0.elsewhere }.sorted { ($0.card.date ?? .distantPast) < ($1.card.date ?? .distantPast) }
     }
 
+    /// Dated cards in ÉVALUATIONS that nobody was asked about, or whose event was never saved. The ones that are over stay out.
+    static func forgotten(_ cards: [TrelloClient.Card], on board: TrelloBoard, known: Set<String>, now: Date, calendar: Calendar = .current) -> [AddedCard] {
+        cards.filter { card in
+            card.idList != nil && card.idList == board.lists[CardList.evaluations.rawValue] && card.dueComplete != true && !known.contains(card.id)
+                && (card.date.map { $0 >= calendar.startOfDay(for: now) } ?? false)
+        }.map { card in
+            var one = draft(card, on: board, calendar: calendar)
+            one.seen = true
+            return one
+        }
+    }
+
     /// What Trello says now. Cards that were archived or deleted there need no check.
     static func refreshed(_ added: [AddedCard], _ cards: [TrelloClient.Card], on board: TrelloBoard, calendar: Calendar = .current) -> [AddedCard] {
         var now: [String: TrelloClient.Card] = [:]

@@ -242,7 +242,7 @@ private struct CheckRow: View {
             CardLine(card: card, urgent: note.asksForDate, listed: !one.elsewhere || card.list != one.card.list, showsPlace: false, doubt: doubt) { note.fix(one.id, to: $0) }
                 .disabled(off)
             HStack(spacing: Space.s) {
-                Text((one.before == nil ? "You wrote: " : "Updated card. You wrote: ") + one.card.words).font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).truncationMode(.tail).help(one.card.words)
+                Text(one.card.words.isEmpty ? "On your Trello board, and not in your calendar" : (one.before == nil ? "You wrote: " : "Updated card. You wrote: ") + one.card.words).font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).truncationMode(.tail).help(one.card.words)
                 if let doubt {
                     Label(doubt, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.alarm)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(doubt)
@@ -308,7 +308,7 @@ private struct NoteFoot: View {
 
     private func hint(_ note: TrelloNoteModel) -> String {
         if !note.unconfirmed.isEmpty {
-            guard let name = note.calendarName else { return "Connect your calendar in Settings > Notes, then confirm these." }
+            guard let name = note.calendarName else { return "First connect your calendar in Settings > Notes." }
             return "Click a circle to put it in your calendar, \(name)."
         }
         guard note.drafts.contains(where: { $0.list == .evaluations }) else { return "Each thing you write becomes a card." }
