@@ -311,6 +311,7 @@ final class IslandController {
                 var tab = model.peek == .device ? IslandTab.devices : (model.peek == .activity ? .today : model.relevantTab)
                 if model.peek == nil, tab != .today, Help.announce() { tab = .help }
                 if model.tab != tab { model.tab = tab }
+                if tab == .note, TrelloNoteModel.shared.checkWaits { TrelloNoteModel.shared.checking = true }
             }
             model.clearPeek()
             LiveCenter.shared.dismissVisible()
@@ -335,7 +336,9 @@ final class IslandController {
     func passKeyboardOn() { if model.mode != .expanded { panel.yieldKeyboard() } }
 
     func toggleNote() {
-        if model.mode == .expanded && model.tab == .note { collapse() } else { open(.note) }
+        if model.mode == .expanded && model.tab == .note { return collapse() }
+        TrelloNoteModel.shared.checking = false
+        open(.note)
     }
 
     func toggle() {

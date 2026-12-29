@@ -3,7 +3,7 @@
 #   tests/ActivitiesTests.swift  island models
 #   tests/BrainTests.swift       Today and Needs You
 #   tests/CardNoteTests.swift    which Trello cards a note becomes
-#   tests/TrelloTests.swift      what is sent to Trello, checked without the internet
+#   tests/TrelloTests.swift      what is sent to Trello, checked without the internet, and the evening check
 #   tests/ReachTests.swift       following the pointer, and letting clicks through
 # ONLY=BrainTests runs that one alone.
 #   tests/StatsTests.swift       what the anonymous count sends

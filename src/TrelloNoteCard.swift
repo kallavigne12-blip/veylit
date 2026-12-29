@@ -29,6 +29,7 @@ private extension CardKind {
 
 struct TrelloNoteCard: View {
     static let row: CGFloat = 32
+    static let checkRow: CGFloat = 56
     private static let editor: CGFloat = 60
     private static let foot: CGFloat = 28
     /// More than this scroll.
@@ -36,18 +37,33 @@ struct TrelloNoteCard: View {
     @FocusState private var typing: Bool
 
     @MainActor static var height: CGFloat {
-        let count = CGFloat(min(rows, TrelloNoteModel.shared.drafts.count))
+        let note = TrelloNoteModel.shared
+        if note.checking { return foot * 2 + Space.s + CGFloat(max(1, min(rows, note.added.count))) * checkRow }
+        let count = CGFloat(min(rows, note.drafts.count))
         return editor + Space.s + foot + (count > 0 ? count * row + Space.s : 0)
     }
 
     var body: some View {
         let note = TrelloNoteModel.shared
-        VStack(spacing: Space.s) {
+        Group { if note.checking { check } else { write } }
+            .frame(height: Self.height, alignment: .top)
+            .onAppear { note.lookAtCalendar() }
+    }
+
+    // MARK: writing
+
+    private var write: some View {
+        let note = TrelloNoteModel.shared
+        return VStack(spacing: Space.s) {
             writing
             if !note.drafts.isEmpty {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
-                        ForEach(note.drafts.indices, id: \.self) { i in DraftRow(index: i) }
+                        ForEach(note.drafts.indices, id: \.self) { i in
+                            if note.drafts.indices.contains(i) {
+                                CardLine(card: note.drafts[i], urgent: note.asksForDate) { note.change(i, to: $0) }
+                            }
+                        }
                     }
                 }
                 .scrollDisabled(note.drafts.count <= Self.rows)
@@ -55,11 +71,7 @@ struct TrelloNoteCard: View {
             }
             NoteFoot()
         }
-        .frame(height: Self.height, alignment: .top)
-        .onAppear {
-            note.lookAtCalendar()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { typing = true }
-        }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { typing = true } }
     }
 
     private var writing: some View {
@@ -80,37 +92,69 @@ struct TrelloNoteCard: View {
         .frame(height: Self.editor)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Ink.well))
     }
+
+    // MARK: checking
+
+    private var check: some View {
+        let note = TrelloNoteModel.shared
+        return VStack(spacing: 0) {
+            HStack(spacing: Space.s) {
+                Image(systemName: "checklist").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.focus)
+                Text(CardCheck.title(note.added.count)).font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 0)
+            }
+            .frame(height: Self.foot)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) { ForEach(note.added) { one in CheckRow(one: one) } }
+            }
+            .scrollDisabled(note.added.count <= Self.rows)
+            .frame(height: CGFloat(max(1, min(Self.rows, note.added.count))) * Self.checkRow)
+            .padding(.bottom, Space.s)
+            HStack(spacing: Space.s) {
+                NoteStatus(quiet: "Fix what's wrong here. Trello and your calendar follow.")
+                Spacer(minLength: 0)
+                Button("Later") { note.postponeCheck() }.buttonStyle(ChipButtonStyle())
+                Button("All good  ⌘↩") { note.finishCheck() }
+                    .buttonStyle(ChipButtonStyle(prominent: note.phase != .sending, tint: Ink.focus))
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(note.phase == .sending)
+            }
+            .frame(height: Self.foot)
+        }
+    }
 }
 
 /// One card: its list, its title and its date. All three can be changed here.
-private struct DraftRow: View {
-    let index: Int
+private struct CardLine: View {
+    let card: CardDraft
+    var urgent = false
+    /// False when the card sits in a list the note doesn't use.
+    var listed = true
+    var showsPlace = true
+    let change: (CardDraft) -> Void
     @State private var picking = false
 
-    private var draft: CardDraft? {
-        let all = TrelloNoteModel.shared.drafts
-        return all.indices.contains(index) ? all[index] : nil
-    }
+    private func with(_ edit: (inout CardDraft) -> Void) { var new = card; edit(&new); change(new) }
 
     var body: some View {
-        if let draft {
-            HStack(spacing: Space.s) {
-                lists(draft)
-                Circle().fill(draft.kind.color).frame(width: 7, height: 7).help(draft.kind.label.map { "Gets the \($0) label" } ?? "No label")
-                TextField("Title", text: Binding(get: { self.draft?.title ?? "" }, set: { TrelloNoteModel.shared.rename(index, $0) }))
-                    .textFieldStyle(.plain).font(.system(size: 13, weight: .semibold))
-                    .help(draft.title)
-                date(draft)
+        HStack(spacing: Space.s) {
+            lists
+            Circle().fill(card.kind.color).frame(width: 7, height: 7).help(card.kind.label.map { "The \($0) label" } ?? "No label")
+            TextField("Title", text: Binding(get: { card.title }, set: { title in if title != card.title { with { $0.title = title } } }))
+                .textFieldStyle(.plain).font(.system(size: 13, weight: .semibold)).help(card.title)
+            if showsPlace, let place = card.place {
+                Text(place).font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).fixedSize()
             }
-            .frame(height: TrelloNoteCard.row)
+            date
         }
+        .frame(height: TrelloNoteCard.row)
     }
 
-    private func lists(_ draft: CardDraft) -> some View {
+    private var lists: some View {
         HStack(spacing: 0) {
             ForEach(CardList.allCases, id: \.self) { list in
-                let on = draft.list == list
-                Button { TrelloNoteModel.shared.move(index, to: list) } label: {
+                let on = listed && card.list == list
+                Button { with { $0.list = list } } label: {
                     Text(list.short).font(.system(size: 9.5, weight: .bold)).foregroundStyle(on ? Color.black : Ink.tertiary)
                         .padding(.horizontal, 7).frame(height: 19)
                         .background(Capsule().fill(on ? Color.white.opacity(0.92) : .clear))
@@ -122,32 +166,68 @@ private struct DraftRow: View {
         .padding(2).background(Capsule().fill(Ink.well)).fixedSize()
     }
 
-    @ViewBuilder private func date(_ draft: CardDraft) -> some View {
+    private func set(_ date: Date) { with { $0.date = $0.hasTime ? date : Calendar.current.startOfDay(for: date) } }
+
+    @ViewBuilder private var date: some View {
         if picking {
-            DatePicker("Date", selection: Binding(get: { self.draft?.date ?? Date() }, set: { TrelloNoteModel.shared.setDate(index, $0) }), displayedComponents: .date)
+            DatePicker("Date", selection: Binding(get: { card.date ?? Date() }, set: { set($0) }), displayedComponents: card.hasTime ? [.date, .hourAndMinute] : .date)
                 .labelsHidden().datePickerStyle(.field).controlSize(.small).fixedSize()
             Button { picking = false } label: { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
-                .buttonStyle(IconButtonStyle(size: 22, filled: true)).help("Keep this date")
+                .buttonStyle(IconButtonStyle(size: 22, filled: true)).help("Keep this date").accessibilityLabel("Keep this date")
         } else {
-            let missing = draft.needsDate
+            let missing = card.needsDate && listed
             Button {
-                if draft.date == nil { TrelloNoteModel.shared.setDate(index, Date().addingTimeInterval(86400)) }
+                if card.date == nil { set(Date().addingTimeInterval(86400)) }
                 picking = true
             } label: {
-                Text(DraftRow.when(draft)).font(.system(size: 11.5, weight: missing ? .semibold : .medium)).monospacedDigit()
-                    .foregroundStyle(missing ? Ink.alarm : (draft.date == nil ? Ink.quaternary : Ink.secondary)).lineLimit(1).fixedSize()
+                Text(when(missing)).font(.system(size: 11.5, weight: missing ? .semibold : .medium)).monospacedDigit()
+                    .foregroundStyle(missing ? Ink.alarm : (card.date == nil ? Ink.quaternary : Ink.secondary)).lineLimit(1).fixedSize()
                     .padding(.horizontal, missing ? 8 : 0).frame(height: 22)
-                    .background(Capsule().fill(missing ? Ink.alarm.opacity(TrelloNoteModel.shared.asksForDate ? 0.34 : 0.16) : .clear))
+                    .background(Capsule().fill(missing ? Ink.alarm.opacity(urgent ? 0.34 : 0.16) : .clear))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(missing ? "An evaluation needs a date" : "Change the date")
         }
     }
 
-    static func when(_ draft: CardDraft) -> String {
-        guard let date = draft.date else { return draft.needsDate ? "Add a date" : "No date" }
+    private func when(_ missing: Bool) -> String {
+        guard let date = card.date else { return missing ? "Add a date" : "No date" }
         let day = date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-        return draft.hasTime ? day + ", " + date.formatted(date: .omitted, time: .shortened) : day
+        return card.hasTime ? day + ", " + date.formatted(date: .omitted, time: .shortened) : day
+    }
+}
+
+/// A card that is already in Trello, with the words it came from.
+private struct CheckRow: View {
+    let one: AddedCard
+
+    var body: some View {
+        let note = TrelloNoteModel.shared
+        let card = note.checked(one), off = note.dropped.contains(one.id)
+        VStack(spacing: 0) {
+            CardLine(card: card, urgent: note.asksForDate, listed: !one.elsewhere || card.list != one.card.list, showsPlace: false) { note.fix(one.id, to: $0) }
+                .disabled(off)
+            HStack(spacing: Space.s) {
+                Text("You wrote: \(one.card.words)").font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).truncationMode(.tail).help(one.card.words)
+                Spacer(minLength: 0)
+                Image(systemName: "mappin").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.quaternary)
+                TextField("No room", text: Binding(get: { card.place ?? "" }, set: { text in
+                    guard text != (card.place ?? "") else { return }
+                    var new = card
+                    new.place = text.isEmpty ? nil : text
+                    note.fix(one.id, to: new)
+                }))
+                .textFieldStyle(.plain).font(.system(size: 11.5)).frame(width: 96).disabled(off)
+                Button { note.drop(one.id) } label: {
+                    Image(systemName: off ? "arrow.uturn.backward" : "archivebox").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(off ? Ink.alarm : Ink.secondary)
+                }
+                .buttonStyle(IconButtonStyle(size: 20))
+                .help(off ? "Keep this card" : "Archive this card when you press All good").accessibilityLabel(off ? "Keep this card" : "Archive this card")
+            }
+            .frame(height: 20)
+        }
+        .opacity(off ? 0.45 : 1)
+        .frame(height: TrelloNoteCard.checkRow, alignment: .top)
     }
 }
 
@@ -155,9 +235,13 @@ private struct NoteFoot: View {
     var body: some View {
         let note = TrelloNoteModel.shared
         HStack(spacing: Space.s) {
-            status(note)
+            NoteStatus(quiet: hint(note))
             Spacer(minLength: 0)
             if note.canUndo { Button("Undo") { note.undo() }.buttonStyle(ChipButtonStyle()) }
+            else if note.connected, note.drafts.isEmpty, !note.added.isEmpty {
+                Button("Check \(note.added.count)") { withAnimation(Motion.pick(Motion.morph)) { note.checking = true } }
+                    .buttonStyle(ChipButtonStyle(tinted: Ink.focus)).help(CardCheck.title(note.added.count))
+            }
             if !note.connected {
                 Button("Connect Trello…") { AppDelegate.shared?.openSettings(pane: .notes) }.buttonStyle(ChipButtonStyle(tinted: Ink.focus))
             } else if !note.canUndo || !note.drafts.isEmpty {
@@ -170,29 +254,39 @@ private struct NoteFoot: View {
         .frame(height: 28)
     }
 
-    @ViewBuilder private func status(_ note: TrelloNoteModel) -> some View {
-        if note.asksForDate { line("When is it? Add the date, then send.", Ink.alarm) } else { progress(note) }
+    private func hint(_ note: TrelloNoteModel) -> String {
+        guard note.drafts.contains(where: { $0.list == .evaluations }) else { return "Each thing you write becomes a card." }
+        guard let name = note.calendarName else { return "Your calendar isn't connected, so only Trello gets it." }
+        return "Also goes in your calendar: \(name)"
+    }
+}
+
+/// What is going on, or `quiet` when nothing is.
+private struct NoteStatus: View {
+    let quiet: String
+
+    var body: some View {
+        let note = TrelloNoteModel.shared
+        HStack(spacing: Space.s) {
+            if note.asksForDate { line("When is it? Add the date first.", Ink.alarm) } else { progress(note.phase) }
+        }
     }
 
-    @ViewBuilder private func progress(_ note: TrelloNoteModel) -> some View {
-        switch note.phase {
+    @ViewBuilder private func progress(_ phase: TrelloNoteModel.Phase) -> some View {
+        switch phase {
         case .sending:
             ProgressView().controlSize(.small)
             line("Talking to Trello…", Ink.secondary)
         case .sent(let text):
             Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.focus)
             line(text, Ink.primary)
-        case .failed(let text):
-            line(text, Ink.alarm).help(text)
-        case .writing:
-            if note.drafts.contains(where: { $0.list == .evaluations }) {
-                line(note.calendarName.map { "Also goes in your calendar: \($0)" } ?? "Your calendar isn't connected, so only Trello gets it.", Ink.tertiary)
-            } else { line("Each thing you write becomes a card.", Ink.tertiary) }
+        case .failed(let text): line(text, Ink.alarm)
+        case .writing: line(quiet, Ink.tertiary)
         }
     }
 
     private func line(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.system(size: 11.5)).foregroundStyle(color).lineLimit(1).truncationMode(.tail)
+        Text(text).font(.system(size: 11.5)).foregroundStyle(color).lineLimit(1).truncationMode(.tail).help(text)
     }
 }
 
@@ -201,6 +295,8 @@ private struct NoteFoot: View {
 /// Goes at the top of Settings > Notes.
 struct TrelloSettings: View {
     @AppStorage("noteCalendar") private var calendar = ""
+    @AppStorage("noteCheck") private var check = true
+    @AppStorage("noteCheckMinute") private var minute = CardCheck.usualMinute
     @State private var key = ""
     @State private var token = ""
     @State private var courses = TrelloNoteModel.shared.courses.joined(separator: ", ")
@@ -255,5 +351,20 @@ struct TrelloSettings: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { note.lookAtCalendar() }
+
+        Section {
+            Toggle("Check the day's new cards", isOn: $check)
+            if check {
+                DatePicker("Ask me at", selection: Binding(get: {
+                    Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+                }, set: { time in
+                    let c = Calendar.current.dateComponents([.hour, .minute], from: time)
+                    minute = (c.hour ?? 21) * 60 + (c.minute ?? 0)
+                }), displayedComponents: .hourAndMinute)
+            }
+        } footer: {
+            Text("Once a day, the island shows the cards your notes made, beside the words you wrote. You can fix a list, date, title or room there, and Trello and your calendar follow.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

@@ -1,5 +1,6 @@
 // The note that becomes Trello cards: what you're typing, what it will make, and sending it.
-// CardNote.swift reads the words. TrelloClient.swift makes the cards. Evaluations also get an all-day event
+// CardNote.swift reads the words. TrelloClient.swift makes the cards. CardCheck.swift knows when to look them over.
+// Evaluations also get an all-day event
 // in the calendar, with a reminder a week before, and the event follows when the card's date changes.
 
 import AppKit
@@ -70,11 +71,12 @@ enum CardCalendar {
         return google.first { $0.title.contains("@") || $0.title == $0.source?.title } ?? google.first ?? store.defaultCalendarForNewEvents
     }
 
-    static func add(_ title: String, on day: Date, link: String?) throws -> String {
+    static func add(_ card: CardDraft, on day: Date, link: String?) throws -> String {
         guard let calendar = target else { throw CocoaError(.featureUnsupported) }
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
-        event.title = title
+        event.title = card.title
+        event.location = card.place
         event.isAllDay = true
         event.startDate = Calendar.current.startOfDay(for: day)
         event.endDate = event.startDate
@@ -94,14 +96,33 @@ enum CardCalendar {
     }
 
     static func move(_ link: CardEvent, to day: Date) -> CardEvent? {
+        change(link) { event in
+            event.startDate = Calendar.current.startOfDay(for: day)
+            event.endDate = event.startDate
+        }
+    }
+
+    /// Makes the event say what the card says.
+    static func match(_ link: CardEvent, _ card: CardDraft) -> CardEvent? {
+        change(link) { event in
+            event.title = card.title
+            event.location = card.place
+            if let date = card.date {
+                event.startDate = Calendar.current.startOfDay(for: date)
+                event.endDate = event.startDate
+            }
+        }
+    }
+
+    private static func change(_ link: CardEvent, _ edit: (EKEvent) -> Void) -> CardEvent? {
         guard allowed, let event = find(link) else { return nil }
-        event.startDate = Calendar.current.startOfDay(for: day)
-        event.endDate = event.startDate
+        edit(event)
         do { try store.save(event, span: .thisEvent, commit: true) } catch { return nil }
-        var moved = link
-        moved.day = event.startDate
-        moved.event = event.eventIdentifier ?? link.event
-        return moved
+        var new = link
+        new.day = event.startDate
+        new.title = event.title ?? link.title
+        new.event = event.eventIdentifier ?? link.event
+        return new
     }
 
     static func remove(_ link: CardEvent) {
@@ -119,13 +140,21 @@ final class TrelloNoteModel {
     enum Phase: Equatable { case writing, sending, sent(String), failed(String) }
 
     /// What you changed by hand on a card in the preview. It wins over what the words say.
-    private struct Change { var title: String?; var list: CardList?; var date: Date? }
+    private struct Change { var title: String?; var list: CardList?; var date: Date?; var hasTime = false; var place: String? }
 
     var text = "" { didSet { if text != oldValue { reread() } } }
     private(set) var drafts: [CardDraft] = []
     private(set) var phase = Phase.writing
     /// True once Command + Return was pressed with a date missing, so the card asks for it.
     private(set) var asksForDate = false
+    /// Cards nobody has checked yet, as they are in Trello.
+    private(set) var added: [AddedCard] = []
+    /// The same cards with your corrections, while the check is open.
+    private(set) var fixed: [String: CardDraft] = [:]
+    /// Cards to take off the board when the check is saved.
+    private(set) var dropped: Set<String> = []
+    /// Shows the check in place of the note.
+    var checking = false { didSet { if checking && !oldValue { openCheck() } } }
     private(set) var board: TrelloBoard?
     private(set) var connecting = false
     /// Why connecting didn't work.
@@ -143,6 +172,9 @@ final class TrelloNoteModel {
     var connected: Bool { board != nil }
     var missingDate: Bool { drafts.contains(where: \.needsDate) }
     var canSend: Bool { connected && !drafts.isEmpty && phase != .sending }
+    /// A check was asked for, and not done or put off yet.
+    private(set) var asked = P.bool("noteCheckWaits", false) { didSet { P.set(asked, "noteCheckWaits") } }
+    var checkWaits: Bool { asked && !added.isEmpty && connected }
     var canUndo: Bool { if case .sent = phase { return lastSent != nil } else { return false } }
 
     /// Subjects seen before, so a course name alone counts as school.
@@ -154,8 +186,9 @@ final class TrelloNoteModel {
     func start() {
         if let data = P.defaults.data(forKey: "trelloBoard") { board = try? JSONDecoder().decode(TrelloBoard.self, from: data) }
         if let data = try? Data(contentsOf: Self.file) { links = (try? JSONDecoder().decode([CardEvent].self, from: data)) ?? [] }
+        if let data = try? Data(contentsOf: Self.addedFile) { added = (try? JSONDecoder().decode([AddedCard].self, from: data)) ?? [] }
         text = P.defaults.string(forKey: "noteText") ?? ""
-        let t = Timer(timeInterval: 300, repeats: true) { _ in MainActor.assumeIsolated { TrelloNoteModel.shared.follow() } }
+        let t = Timer(timeInterval: 300, repeats: true) { _ in MainActor.assumeIsolated { TrelloNoteModel.shared.follow(); TrelloNoteModel.shared.askForCheck() } }
         t.tolerance = 60
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -179,7 +212,8 @@ final class TrelloNoteModel {
             if let c = changes[i] {
                 if let title = c.title { d.title = title }
                 if let list = c.list { d.list = list }
-                if let date = c.date { d.date = date; d.hasTime = false }
+                if let date = c.date { d.date = date; d.hasTime = c.hasTime }
+                if let place = c.place { d.place = place }
             }
             new.append(d)
         }
@@ -187,22 +221,17 @@ final class TrelloNoteModel {
         if new.count == drafts.count { drafts = new } else { withAnimation(Motion.pick(Motion.morph)) { drafts = new } }
     }
 
-    func rename(_ i: Int, _ title: String) {
-        guard drafts.indices.contains(i), drafts[i].title != title else { return }
-        changes[i, default: Change()].title = title
-        drafts[i].title = title
-    }
-    func move(_ i: Int, to list: CardList) {
+    /// A correction made by hand in the preview.
+    func change(_ i: Int, to new: CardDraft) {
         guard drafts.indices.contains(i) else { return }
-        changes[i, default: Change()].list = list
-        drafts[i].list = list
-    }
-    func setDate(_ i: Int, _ date: Date) {
-        guard drafts.indices.contains(i) else { return }
-        let day = Calendar.current.startOfDay(for: date)
-        changes[i, default: Change()].date = day
-        drafts[i].date = day
-        drafts[i].hasTime = false
+        let old = drafts[i]
+        var c = changes[i] ?? Change()
+        if new.title != old.title { c.title = new.title }
+        if new.list != old.list { c.list = new.list }
+        if new.date != old.date { c.date = new.date; c.hasTime = new.hasTime }
+        if new.place != old.place { c.place = new.place }
+        changes[i] = c
+        drafts[i] = new
         if !missingDate { asksForDate = false }
     }
 
@@ -243,18 +272,24 @@ final class TrelloNoteModel {
         var events: [CardEvent] = [], withoutEvent = 0
         for one in made where one.draft.list == .evaluations {
             guard let date = one.draft.date else { continue }
-            if CardCalendar.allowed, let id = try? CardCalendar.add(one.draft.title, on: date, link: one.card.url) {
+            if CardCalendar.allowed, let id = try? CardCalendar.add(one.draft, on: date, link: one.card.url) {
                 events.append(CardEvent(card: one.card.id, event: id, title: one.draft.title, day: Calendar.current.startOfDay(for: date)))
             } else { withoutEvent += 1 }
         }
         if !events.isEmpty { setLinks(links + events) }
         learn(from: wanted)
+        setAdded(added + made.map { AddedCard(id: $0.card.id, url: $0.card.url, added: Date(), card: $0.draft) })
 
         lastSent = (text: note, cards: made.map { $0.card.id }, events: events)
         changes = [:]
         // Keep anything typed while the cards were on their way.
         if text == note { text = "" } else if text.hasPrefix(note) { text = String(text.dropFirst(note.count)) }
-        phase = .sent(CardEvent.summary(wanted, events: events.count, withoutEvent: withoutEvent))
+        say(CardEvent.summary(wanted, events: events.count, withoutEvent: withoutEvent))
+    }
+
+    /// Shows what was done for a few seconds. Undo goes away with it.
+    private func say(_ text: String) {
+        phase = .sent(text)
         haptic(.levelChange)
         sentCount += 1
         let mine = sentCount
@@ -279,6 +314,7 @@ final class TrelloNoteModel {
             for event in last.events { CardCalendar.remove(event) }
             let gone = Set(last.events.map(\.card))
             if !gone.isEmpty { setLinks(links.filter { !gone.contains($0.card) }) }
+            setAdded(added.filter { !last.cards.contains($0.id) })
             text = text.isEmpty ? last.text : last.text + "\n" + text
             phase = failed == 0 ? .writing : .failed("\(failed) of the cards couldn't be removed. Check Trello.")
         }
@@ -292,6 +328,103 @@ final class TrelloNoteModel {
             if !known.contains(where: { $0.caseInsensitiveCompare(course) == .orderedSame }) { known.append(course) }
         }
         if known != courses { P.set(known, "noteCourses") }
+    }
+
+    // MARK: the evening check
+
+    private static var addedFile: URL { P.support("Trello").appendingPathComponent("added.json") }
+
+    private func setAdded(_ new: [AddedCard]) {
+        added = new
+        if new.isEmpty { asked = false }
+        try? FileManager.default.createDirectory(at: Self.addedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(new).write(to: Self.addedFile, options: .atomic)
+    }
+
+    /// Once a day, at the time you picked.
+    func askForCheck() {
+        guard P.bool("noteCheck", true), connected, !LockCards.isLocked else { return }
+        let last = P.defaults.object(forKey: "noteChecked") as? Date
+        let minute = P.defaults.object(forKey: "noteCheckMinute") as? Int ?? CardCheck.usualMinute
+        guard CardCheck.isDue(added, now: Date(), last: last, minute: minute) else { return }
+        P.set(Date(), "noteChecked")
+        asked = true
+        LiveCenter.shared.post(title: CardCheck.title(added.count), detail: "See if the lists, dates and rooms are right.", kind: "cards")
+    }
+
+    /// Reads the cards again, so the check shows what is in Trello and not what we remember.
+    private func openCheck() {
+        fixed = [:]; dropped = []; asksForDate = false
+        guard let board, let client = client() else { return }
+        Task {
+            guard let cards = try? await client.cards(on: board.id), checking else { return }
+            let now = CardCheck.refreshed(added, cards, on: board)
+            if now != added { withAnimation(Motion.pick(Motion.morph)) { setAdded(now) } }
+            if now.isEmpty { checking = false }
+        }
+    }
+
+    /// Not now. The cards wait for the next evening, or for a click on "Check".
+    func postponeCheck() {
+        asked = false
+        withAnimation(Motion.pick(Motion.morph)) { checking = false }
+    }
+
+    /// The card as you want it.
+    func checked(_ one: AddedCard) -> CardDraft { fixed[one.id] ?? one.card }
+    func fix(_ id: String, to new: CardDraft) { fixed[id] = new; asksForDate = false }
+    func drop(_ id: String) { if dropped.contains(id) { dropped.remove(id) } else { dropped.insert(id) } }
+
+    /// Sends your corrections to Trello and the calendar, and ends the check.
+    func finishCheck() {
+        guard let board, phase != .sending else { return }
+        let all = added
+        guard !all.contains(where: { !dropped.contains($0.id) && !$0.elsewhere && checked($0).needsDate }) else { asksForDate = true; haptic(.generic); return }
+        guard let client = client() else { phase = .failed(TrelloProblem.refused.text); return }
+        phase = .sending
+        Task {
+            var done: Set<String> = [], corrected = 0, why: String?
+            for one in all {
+                let new = checked(one)
+                do {
+                    if dropped.contains(one.id) {
+                        try await client.archive(one.id)
+                        matchEvent(one, nil)
+                        corrected += 1
+                    } else if new != one.card {
+                        try await client.update(one.id, from: one.card, to: new, more: one.more, on: board)
+                        matchEvent(one, new)
+                        corrected += 1
+                    } else if (new.list == .evaluations) != links.contains(where: { $0.card == one.id }) {
+                        // You moved it in Trello, so the calendar has to catch up.
+                        matchEvent(one, new)
+                    }
+                    done.insert(one.id)
+                } catch { why = (error as? TrelloProblem)?.text ?? "Trello sent an answer that can't be read." }
+            }
+            // What failed stays in the check, with your corrections.
+            setAdded(added.filter { !done.contains($0.id) })
+            fixed = fixed.filter { !done.contains($0.key) }
+            dropped.subtract(done)
+            if let why { phase = .failed(why); return }
+            lastSent = nil
+            withAnimation(Motion.pick(Motion.morph)) { checking = false }
+            say(corrected == 0 ? "All checked" : (corrected == 1 ? "Checked, and 1 card corrected" : "Checked, and \(corrected) cards corrected"))
+        }
+    }
+
+    /// Only evaluations have an event, so a card can gain or lose one when it changes list.
+    private func matchEvent(_ one: AddedCard, _ new: CardDraft?) {
+        let link = links.first { $0.card == one.id }
+        guard let new, new.list == .evaluations, let date = new.date else {
+            if let link { CardCalendar.remove(link); setLinks(links.filter { $0 != link }) }
+            return
+        }
+        if let link {
+            if let changed = CardCalendar.match(link, new) { setLinks(links.map { $0 == link ? changed : $0 }) }
+        } else if CardCalendar.allowed, date >= Calendar.current.startOfDay(for: Date()), let id = try? CardCalendar.add(new, on: date, link: one.url) {
+            setLinks(links + [CardEvent(card: one.id, event: id, title: new.title, day: Calendar.current.startOfDay(for: date))])
+        }
     }
 
     // MARK: following the cards

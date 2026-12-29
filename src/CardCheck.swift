@@ -1,0 +1,70 @@
+// The evening check: every card the note made since the last one, beside the words it came from, so a
+// wrong date or room doesn't go unnoticed. TrelloNoteCard.swift shows it, TrelloNote.swift saves the corrections.
+
+import Foundation
+
+/// A card the note made that nobody has checked yet.
+struct AddedCard: Codable, Equatable, Identifiable, Sendable {
+    /// Trello's ID.
+    var id: String
+    var url: String?
+    var added: Date
+    /// The card as it is in Trello, as far as we know.
+    var card: CardDraft
+    /// You put it in a list the note doesn't use, such as one for today.
+    var elsewhere = false
+    /// What Trello's description says under the room.
+    var more = ""
+}
+
+enum CardCheck {
+    /// 9 PM, in minutes. Settings can change it.
+    static let usualMinute = 21 * 60
+
+    /// The last time a check should have started: today's, or yesterday's while it's still too early.
+    static func moment(_ now: Date, minute: Int, calendar: Calendar = .current) -> Date {
+        let today = calendar.startOfDay(for: now)
+        let at = calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: today) ?? today
+        return now >= at ? at : (calendar.date(byAdding: .day, value: -1, to: at) ?? at)
+    }
+
+    /// Once a day, and only with something to check. If the Mac was asleep, it asks when you're back.
+    static func isDue(_ added: [AddedCard], now: Date, last: Date?, minute: Int, calendar: Calendar = .current) -> Bool {
+        let start = moment(now, minute: minute, calendar: calendar)
+        if let last, last >= start { return false }
+        return added.contains { $0.added < start }
+    }
+
+    /// What Trello says now. Cards that were archived or deleted there need no check.
+    static func refreshed(_ added: [AddedCard], _ cards: [TrelloClient.Card], on board: TrelloBoard, calendar: Calendar = .current) -> [AddedCard] {
+        var now: [String: TrelloClient.Card] = [:]
+        for card in cards { now[card.id] = card }
+        var lists: [String: CardList] = [:]
+        for list in CardList.allCases { if let id = board.lists[list.rawValue] { lists[id] = list } }
+        return added.compactMap { one in
+            guard let seen = now[one.id] else { return nil }
+            var new = one
+            new.card.title = seen.name
+            if let id = seen.idList {
+                if let list = lists[id] { new.card.list = list; new.elsewhere = false } else { new.elsewhere = true }
+            }
+            let sent = TrelloClient.due(one.card, calendar: calendar).flatMap(TrelloClient.date)
+            if seen.date != sent {
+                new.card.date = seen.date
+                new.card.hasTime = seen.date != nil
+            }
+            if let desc = seen.desc { (new.card.place, new.more) = place(desc) }
+            return new
+        }
+    }
+
+    /// The room is the description's first line. A long first line is something you wrote there.
+    static func place(_ desc: String) -> (String?, String) {
+        let lines = desc.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        let first = lines.first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        guard !first.isEmpty, first.count <= 40 else { return (nil, desc) }
+        return (first, lines.count > 1 ? String(lines[1]) : "")
+    }
+
+    static func title(_ count: Int) -> String { count == 1 ? "1 new card to check" : "\(count) new cards to check" }
+}

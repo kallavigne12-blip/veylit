@@ -75,7 +75,8 @@ those, download the latest version once by hand.
 | **Drop** | Send files to Windows PCs and Android phones with nothing to install on them. Veylit speaks Windows' built-in Nearby sharing and Android's built-in Quick Share. Drag files to the island, let go on **Drop**, then pick the PC, or choose **Android phone** and scan the code with its camera. Encrypted, straight over your network (or Bluetooth to a PC), with live speed and progress in the island. Also: download links with a QR code for any browser, and Bluetooth file transfer to paired PCs. [How it works](docs/VEYLIT-DROP.md). |
 | **Desktops** | Your desktops as a grid, with the windows on each and, if you like, a small picture. Click one to go there, or drag a window to the notch and hold it over a desktop to take it along. Off until you turn it on in Settings › Island. |
 | **Shelf** | Drop files on the island and pick them up anywhere. Preview, open, AirDrop. Originals never move. |
-| **Floating note** | ⌃⌥N opens a small note over anything, full-screen apps too. Type or paste a picture. It can save to Apple Notes, and a side panel opens your existing notes. |
+| **Note to Trello** | ⌃⌥N opens a note in the island. Each thing you write becomes a Trello card in the right list, and evaluations also go in your calendar. Once a day the island shows the new cards beside what you wrote, so you can fix a wrong date or room. |
+| **Floating note** | Settings > Notes opens a small note over anything, full-screen apps too. Type or paste a picture. It can save to Apple Notes, and a side panel opens your existing notes. |
 | **HUDs** | Volume, brightness and charging appear in the island as they change. |
 
 **Three styles:** *Notch* (black and flush, like the camera housing), *Liquid Glass* (black at rest, glass when open) and *Floating* (a glass capsule that hovers below the edge).

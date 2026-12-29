@@ -50,8 +50,13 @@ expect("projet stats à remettre le 3 mars", "ÉVALUATIONS | Stats: Projet à re
 expect("final presentation thermo (10 min) 15 jan", "ÉVALUATIONS | Thermo: Final presentation, (10 min) | 2027-01-15 | purple")
 expect("exam stats", "ÉVALUATIONS | Stats: Exam | no date | red")
 expect("exam stats la semaine prochaine", "ÉVALUATIONS | Stats: Exam | no date | red")
-expect("étudier exam stats demain", "ÉVALUATIONS | Étudier exam stats | 2026-12-29 | yellow")
+expect("étudier exam stats demain", "SCHOOL | Étudier exam stats | 2026-12-29 | yellow")
 expect("exam", "ÉVALUATIONS | Exam | no date | red")
+
+print("Studying isn't a deadline")
+expect("étude quiz thermo", "SCHOOL | Étude quiz thermo | no date | yellow")
+expect("préparer présentation marketing jeudi", "SCHOOL | Préparer présentation marketing | 2026-12-31 | yellow")
+expect("étudier exam stats demain, exam stats mardi", "SCHOOL | Étudier exam stats | 2026-12-29 | yellow", "ÉVALUATIONS | Stats: Exam | 2026-12-29 | red")
 
 print("School, and what isn't")
 expect("devoir 3 stats lundi", "SCHOOL | Devoir 3 stats | 2027-01-04 | none")
@@ -74,6 +79,20 @@ expect("quiz stats jeudi 10h puis meeting cc juste après le quiz", "ÉVALUATION
 expect("test 6,7% thermo 4 mars", "ÉVALUATIONS | Thermo: Test (6,7%) | 2027-03-04 | red")
 expect("", courses: [])
 expect("   \n , ", courses: [])
+
+print("Places")
+func place(_ note: String, _ want: String?, _ title: String) {
+    let got = NoteReader.read(note, now: now, calendar: calendar).first
+    check(got?.place == want && got?.title == title, note)
+    if got?.place != want || got?.title != title { print("         got    \(got?.place ?? "nowhere") | \(got?.title ?? "")") }
+}
+place("exam stats 12 jan 9h30 local B-314", "Local B-314", "Stats: Exam")
+place("quiz thermo jeudi au local M 1010", "Local M 1010", "Thermo: Quiz")
+place("exam chimie 12 fév, salle 302, 30%", "Salle 302", "Chimie: Exam (30%)")
+place("meeting club C-536.4 mardi", "C-536.4", "Meeting club")
+place("meeting local club", nil, "Meeting local club")
+place("exam stats 12 jan", nil, "Stats: Exam")
+check(NoteReader.read("gym demain, exam stats 12 jan 30%", now: now, calendar: calendar).map(\.words) == ["gym demain", "exam stats 12 jan 30%"], "keeps the words each card came from")
 
 print("Dates")
 expect("dentiste mardi", "OTHER | Dentiste | 2026-12-29 | none")

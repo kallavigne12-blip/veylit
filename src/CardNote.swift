@@ -36,7 +36,7 @@ enum CardKind: String, Codable, Sendable {
     }
 }
 
-struct CardDraft: Equatable, Sendable {
+struct CardDraft: Codable, Equatable, Sendable {
     var title: String
     var list: CardList
     var kind: CardKind
@@ -45,6 +45,10 @@ struct CardDraft: Equatable, Sendable {
     var hasTime = false
     /// What the exam is about, when the note says so.
     var course: String?
+    /// The room: "Local B-314".
+    var place: String?
+    /// The part of the note it came from, to check it against.
+    var words = ""
 
     /// An evaluation can't go without its date.
     var needsDate: Bool { list == .evaluations && date == nil }
@@ -74,7 +78,9 @@ private enum Words {
                                       "universite", "university", "campus", "semestre", "semester", "assignment", "assignments", "lecture", "lectures", "tutorat",
                                       "bibliotheque", "library"]
     /// Where the subject stops and the details start: "exam stats chapitres 1 à 5".
-    static let details: Set<String> = ["chap", "chapitre", "chapitres", "chapter", "chapters", "ch", "salle", "local", "room", "section", "sections", "partie", "part",
+    static let rooms: Set<String> = ["salle", "local", "room"]
+    static let buildings: Set<String> = ["pavillon", "building"]
+    static let details: Set<String> = ["chap", "chapitre", "chapitres", "chapter", "chapters", "ch", "salle", "local", "room", "pavillon", "building", "section", "sections", "partie", "part",
                                        "pages", "page", "groupe", "group", "avec", "with", "sur", "about", "sans", "without"]
     /// English verbs that start a new thing to do. French ones are known by their ending.
     static let verbs: Set<String> = ["buy", "call", "email", "send", "finish", "do", "make", "book", "pay", "write", "read", "study", "review", "prepare", "ask", "get",
@@ -247,13 +253,17 @@ private struct Fragment {
     /// "Next week", without saying which day.
     private var vague: [Int] = []
     private var weight: String?
+    private var place: String?
+    private let source: String
 
     init(_ text: String, now: Date, before: Date?, courses: [String], calendar: Calendar) {
         words = Word.split(text)
+        source = text
         self.now = now
         self.calendar = calendar
         self.courses = courses
         findWeight()
+        findPlace()
         findDay(before: before)
         findTime()
     }
@@ -288,6 +298,29 @@ private struct Fragment {
             for k in i...end { words[k].gone = true }
             var b = i - 1
             while b >= 0, ["vaut", "worth", "compte", "pour", "poids", "ponderation", "="].contains(words[b].key) { words[b].gone = true; b -= 1 }
+            return
+        }
+    }
+
+    // MARK: place
+
+    /// local B-314, salle 302, room C 520, pavillon Lassonde, or a room number on its own: B-314.
+    private mutating func findPlace() {
+        for i in words.indices where !words[i].gone {
+            let k = words[i].key
+            var end = i
+            if Words.rooms.contains(k) || Words.buildings.contains(k), i + 1 < words.count {
+                end = i + 1
+                let next = words[end].key
+                let letters = next.count <= 2 && next.allSatisfy(\.isLetter)
+                if letters, end + 1 < words.count, words[end + 1].key.first?.isNumber == true { end += 1 }
+                guard Words.buildings.contains(k) || words[end].key.contains(where: \.isNumber) else { continue }
+            } else if k.wholeMatch(of: #/[a-z]{1,2}-\d{3,4}(\.\d+)?/#) == nil { continue }
+            let text = words[i...end].map { $0.text.trimmingCharacters(in: CharacterSet(charactersIn: ",.;:()")) }.joined(separator: " ")
+            place = Fragment.capital(text)
+            for n in i...end { words[n].gone = true }
+            var b = i - 1
+            while b >= 0, !words[b].gone, ["au", "a", "in", "at", "en", "dans", "la", "le", "-", "@"].contains(words[b].key) { words[b].gone = true; b -= 1 }
             return
         }
     }
@@ -548,19 +581,21 @@ private struct Fragment {
 
     var draft: CardDraft? {
         var me = self
-        let evaluation = isEvaluation
+        // Studying for an exam isn't a deadline.
+        let studies = isEvaluation && kind == .study
+        let evaluation = isEvaluation && !studies
         // The date is asked for, so "next week" has done its job.
         if evaluation, day == nil { for i in vague { me.words[i].gone = true } }
         guard me.hasContent else { return nil }
-        let list: CardList = evaluation ? .evaluations : (isSchool ? .school : .other)
+        let list: CardList = evaluation ? .evaluations : (isSchool || studies ? .school : .other)
         let kind = self.kind
-        let named = evaluation && kind != .study && kind != .meeting ? me.evaluationTitle() : nil
+        let named = evaluation && kind != .meeting ? me.evaluationTitle() : nil
         var title = named?.title ?? me.plainTitle(me.words.filter { !$0.gone })
         if let weight { title += " (\(weight))" }
         guard !title.isEmpty else { return nil }
         var when = day
         if let time, let day { when = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: day) }
-        return CardDraft(title: title, list: list, kind: kind, date: when, hasTime: time != nil, course: kind == .exam ? named?.course : nil)
+        return CardDraft(title: title, list: list, kind: kind, date: when, hasTime: time != nil, course: kind == .exam ? named?.course : nil, place: place, words: source)
     }
 
     /// "Chimie: Exam, chapitres 1 à 5". Nil when the note reads like a sentence.

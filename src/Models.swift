@@ -294,6 +294,7 @@ final class IslandModel {
     /// The tab that best matches what's happening right now.
     var relevantTab: IslandTab {
         if LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty { return .today }
+        if TrelloNoteModel.shared.checkWaits { return .note }
         if let start = CalendarModel.shared.start, start.timeIntervalSinceNow < 600, (CalendarModel.shared.end ?? start) > Date() { return .today }
         if Activities.shared.hasTimer && !MediaModel.shared.playing { return .focus }
         if MediaModel.shared.playing { return .media }

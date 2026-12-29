@@ -67,6 +67,41 @@ final class StandIn: URLProtocol {
     try await trello.delete("c1")
     check(StandIn.asked.last?.method == "DELETE" && StandIn.asked.last?.url.path == "/1/cards/c1", "undo removes that card")
 
+    print("The evening check")
+    func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date { calendar.date(from: DateComponents(year: 2027, month: 1, day: d, hour: h, minute: m))! }
+    func due(_ now: Date, _ last: Date?, _ made: [AddedCard]) -> Bool { CardCheck.isDue(made, now: now, last: last, minute: CardCheck.usualMinute, calendar: calendar) }
+    let one = AddedCard(id: "c1", url: nil, added: at(12, 15), card: exam)
+    check(!due(at(12, 20, 59), nil, [one]) && due(at(12, 21), nil, [one]), "asks at 9 PM, not before")
+    check(!due(at(12, 21, 5), at(12, 21), [one]) && due(at(13, 21), at(12, 21), [one]), "asks once a day")
+    check(due(at(13, 8), at(11, 21), [one]), "asks the next morning if the Mac was asleep")
+    check(!due(at(12, 22), nil, []) && !due(at(12, 23), at(11, 21), [AddedCard(id: "x", url: nil, added: at(12, 22), card: exam)]), "nothing new, nothing asked")
+
+    let seen = [TrelloClient.Card(id: "c1", name: "Stats: Exam", due: "2027-01-12T14:00:00.000Z", idList: "l3")]
+    check(CardCheck.refreshed([one], seen, on: board, calendar: calendar) == [one], "a card nobody touched looks the same")
+    let changed = CardCheck.refreshed([one], [TrelloClient.Card(id: "c1", name: "Stats: Final", due: "2027-01-14T18:00:00.000Z", idList: "l1")], on: board, calendar: calendar)
+    check(changed.first?.card.title == "Stats: Final" && changed.first?.card.date == at(14, 13) && changed.first?.card.list == .school, "shows what Trello says now")
+    check(CardCheck.refreshed([one], [TrelloClient.Card(id: "c1", name: "Stats: Exam", due: "2027-01-12T14:00:00.000Z", idList: "l2")], on: board, calendar: calendar).first?.elsewhere == true, "knows when you moved it to another list")
+    check(CardCheck.refreshed([one], [], on: board, calendar: calendar).isEmpty, "skips cards that are gone")
+
+    StandIn.asked = []
+    StandIn.answers["PUT /1/cards/c1"] = (200, "{}")
+    try await trello.update("c1", from: exam, to: exam, on: board, calendar: calendar)
+    check(StandIn.asked.isEmpty, "sends nothing when nothing changed")
+    var right = exam; right.date = day(13); right.place = "Local B-314"
+    try await trello.update("c1", from: exam, to: right, on: board, calendar: calendar)
+    check(StandIn.asked.last?.method == "PUT" && StandIn.asked.last?.body == ["due": "2027-01-13T14:00:00Z", "desc": "Local B-314"], "sends only what you corrected")
+    let room = CardCheck.refreshed([one], [TrelloClient.Card(id: "c1", name: "Stats: Exam", due: "2027-01-12T14:00:00.000Z", idList: "l3", desc: "Local A-1\nBring a calculator")], on: board, calendar: calendar)[0]
+    check(room.card.place == "Local A-1" && room.more == "Bring a calculator", "reads the room from the description")
+    right = room.card; right.place = "Local A-2"
+    try await trello.update("c1", from: room.card, to: right, more: room.more, on: board, calendar: calendar)
+    check(StandIn.asked.last?.body == ["desc": "Local A-2\nBring a calculator"], "a new room keeps what you wrote under it")
+    let long = "Chapters one to four, and everything from the last two labs"
+    check(CardCheck.place(long).0 == nil && CardCheck.place(long).1 == long && CardCheck.place("").0 == nil, "a long description isn't a room")
+    try await trello.archive("c1")
+    check(StandIn.asked.last?.body == ["closed": "true"], "a card you take off is archived, not deleted")
+    let saved = try JSONDecoder().decode([AddedCard].self, from: JSONEncoder().encode([one]))
+    check(saved == [one], "remembers the cards after a restart")
+
     print("When it goes wrong")
     func problem(_ code: Int) async -> TrelloProblem? {
         StandIn.answers["POST /1/cards"] = (code, "no")

@@ -522,6 +522,7 @@ private struct TabPill: View {
         case .today: return LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty || LiveCenter.shared.alarmDate != nil
         case .media: return MediaModel.shared.playing
         case .needs: return !BrainModel.shared.isSample && !BrainModel.shared.state.mails.isEmpty
+        case .note: return TrelloNoteModel.shared.checkWaits
         default: return false
         }
     }

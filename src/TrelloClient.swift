@@ -65,6 +65,8 @@ struct TrelloClient: Sendable {
         var name: String
         var due: String?
         var url: String?
+        var idList: String?
+        var desc: String?
         var date: Date? { due.flatMap(TrelloClient.date) }
     }
     private struct Board: Decodable {
@@ -122,13 +124,29 @@ struct TrelloClient: Sendable {
         var body = ["idList": list, "name": draft.title, "pos": "bottom"]
         if let due = TrelloClient.due(draft, calendar: calendar) { body["due"] = due }
         if let color = draft.kind.label, let label = board.labels[color] { body["idLabels"] = label }
+        if let place = draft.place, !place.isEmpty { body["desc"] = place }
         return try await send("POST", "cards", body: body)
     }
 
+    /// Sends only what is different, so nothing you changed in Trello is overwritten.
+    /// `more` is what the description says under the room.
+    func update(_ card: String, from old: CardDraft, to new: CardDraft, more: String = "", on board: TrelloBoard, calendar: Calendar = .current) async throws {
+        var body: [String: String] = [:]
+        if new.title != old.title { body["name"] = new.title }
+        if new.list != old.list, let list = board.lists[new.list.rawValue] { body["idList"] = list }
+        if new.date != old.date || new.hasTime != old.hasTime, let due = TrelloClient.due(new, calendar: calendar) { body["due"] = due }
+        if (new.place ?? "") != (old.place ?? "") { body["desc"] = [new.place ?? "", more].filter { !$0.isEmpty }.joined(separator: "\n") }
+        guard !body.isEmpty else { return }
+        _ = try await raw(request("PUT", "cards/\(card)", body: body))
+    }
+
+    /// Puts the card in Trello's archive, where you can still get it back.
+    func archive(_ card: String) async throws { _ = try await raw(request("PUT", "cards/\(card)", body: ["closed": "true"])) }
+
     func delete(_ card: String) async throws { _ = try await raw(request("DELETE", "cards/\(card)")) }
 
-    /// The board's open cards, with their dates.
-    func cards(on board: String) async throws -> [Card] { try await get("boards/\(board)/cards/open", ["fields": "name,due,url"]) }
+    /// The board's open cards.
+    func cards(on board: String) async throws -> [Card] { try await get("boards/\(board)/cards/open", ["fields": "name,due,url,idList,desc"]) }
 
     // MARK: plumbing
 
