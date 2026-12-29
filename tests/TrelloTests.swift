@@ -83,6 +83,12 @@ final class StandIn: URLProtocol {
     check(CardCheck.refreshed([one], [TrelloClient.Card(id: "c1", name: "Stats: Exam", due: "2027-01-12T14:00:00.000Z", idList: "l2")], on: board, calendar: calendar).first?.elsewhere == true, "knows when you moved it to another list")
     check(CardCheck.refreshed([one], [], on: board, calendar: calendar).isEmpty, "skips cards that are gone")
 
+    var later = exam; later.date = at(20, 0)
+    var school = exam; school.list = .school
+    let list = CardCheck.evaluations([AddedCard(id: "b", url: nil, added: at(12, 15), card: later), AddedCard(id: "s", url: nil, added: at(12, 15), card: school), one,
+                                      AddedCard(id: "m", url: nil, added: at(12, 15), card: exam, elsewhere: true)])
+    check(list.map(\.id) == ["c1", "b"], "only evaluations wait for a click, soonest first")
+
     StandIn.asked = []
     StandIn.answers["PUT /1/cards/c1"] = (200, "{}")
     try await trello.update("c1", from: exam, to: exam, on: board, calendar: calendar)

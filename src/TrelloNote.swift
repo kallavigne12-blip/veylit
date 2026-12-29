@@ -197,6 +197,8 @@ final class TrelloNoteModel {
     /// A check was asked for, and not done or put off yet.
     private(set) var asked = P.bool("noteCheckWaits", false) { didSet { P.set(asked, "noteCheckWaits") } }
     var checkWaits: Bool { asked && !added.isEmpty && connected }
+    /// Shown under the empty note, each with a circle that puts it in the calendar.
+    var unconfirmed: [AddedCard] { connected && drafts.isEmpty && pictures.isEmpty ? CardCheck.evaluations(added) : [] }
     /// How many cards the AI is looking at now.
     var readsPicture: Bool { waiting.first.map { !$0.ready && !$0.pictures.isEmpty } ?? false }
     var reading: Int { waiting.first.map { $0.ready ? 0 : $0.cards.count } ?? 0 }
@@ -505,12 +507,21 @@ final class TrelloNoteModel {
 
     /// Reads the cards again, so the check shows what is in Trello and not what we remember.
     private func openCheck() {
-        fixed = [:]; dropped = []; asksForDate = false
+        asksForDate = false
+        refresh()
+    }
+
+    /// Asks Trello for the cards nobody has checked yet.
+    func refresh() {
         schedule = CardCalendar.clues()
-        guard let board, let client = client() else { return }
+        guard !added.isEmpty, phase != .sending, let board, let client = client() else { return }
+        let start = Date()
         Task {
-            guard let cards = try? await client.cards(on: board.id), checking else { return }
-            let now = CardCheck.refreshed(added, cards, on: board)
+            guard let cards = try? await client.cards(on: board.id), phase != .sending else { return }
+            // A card made while Trello was answering isn't in the answer, and it isn't gone either.
+            let now = CardCheck.refreshed(added.filter { $0.added < start }, cards, on: board) + added.filter { $0.added >= start }
+            // What changed in Trello is newer than a correction you haven't confirmed.
+            for one in now where added.contains(where: { $0.id == one.id && $0.card != one.card }) { fixed[one.id] = nil }
             if now != added { withAnimation(Motion.pick(Motion.morph)) { setAdded(now) } }
             if now.isEmpty { checking = false }
         }
@@ -531,9 +542,21 @@ final class TrelloNoteModel {
     func drop(_ id: String) { if dropped.contains(id) { dropped.remove(id) } else { dropped.insert(id) } }
 
     /// Sends your corrections to Trello and the calendar, and ends the check.
-    func finishCheck() {
+    func finishCheck() { finish(added) }
+
+    /// The circle beside an evaluation under the note: this one is right, so it goes in the calendar now.
+    func confirm(_ one: AddedCard) {
+        asksForDate = false
+        // Without a calendar there is nowhere to put it, so it stays under the note.
+        if checked(one).list == .evaluations, !dropped.contains(one.id), !(CardCalendar.allowed && CardCalendar.target != nil) {
+            phase = .failed("Connect your calendar in Settings > Notes first.")
+            return
+        }
+        finish([one])
+    }
+
+    private func finish(_ all: [AddedCard]) {
         guard let board, phase != .sending else { return }
-        let all = added
         guard let client = client() else { phase = .failed(TrelloProblem.refused.text); return }
         phase = .sending
         Task {

@@ -48,6 +48,12 @@ enum CardCheck {
         return added.contains { $0.added < start }
     }
 
+    /// The evaluations that aren't in the calendar yet because nobody confirmed them, soonest first.
+    /// One you just moved to another list stays in sight until you confirm it.
+    static func evaluations(_ added: [AddedCard]) -> [AddedCard] {
+        added.filter { $0.card.list == .evaluations && !$0.elsewhere }.sorted { ($0.card.date ?? .distantPast) < ($1.card.date ?? .distantPast) }
+    }
+
     /// What Trello says now. Cards that were archived or deleted there need no check.
     static func refreshed(_ added: [AddedCard], _ cards: [TrelloClient.Card], on board: TrelloBoard, calendar: Calendar = .current) -> [AddedCard] {
         var now: [String: TrelloClient.Card] = [:]

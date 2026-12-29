@@ -34,20 +34,22 @@ struct TrelloNoteCard: View {
     private static let foot: CGFloat = 28
     /// More than this scroll.
     private static let rows = 3
+    /// Two, because the writing box is above them.
+    private static let confirmRows = 2
     @FocusState private var typing: Bool
 
     @MainActor static var height: CGFloat {
         let note = TrelloNoteModel.shared
         if note.checking { return foot * 2 + Space.s + CGFloat(max(1, min(rows, note.added.count))) * checkRow }
-        let count = CGFloat(min(rows, note.drafts.count))
-        return editor + Space.s + foot + (count > 0 ? count * row + Space.s : 0)
+        let list = note.drafts.isEmpty ? CGFloat(min(confirmRows, note.unconfirmed.count)) * checkRow : CGFloat(min(rows, note.drafts.count)) * row
+        return editor + Space.s + foot + (list > 0 ? list + Space.s : 0)
     }
 
     var body: some View {
         let note = TrelloNoteModel.shared
         Group { if note.checking { check } else { write } }
             .frame(height: Self.height, alignment: .top)
-            .onAppear { note.lookAtCalendar() }
+            .onAppear { note.lookAtCalendar(); if !note.checking { note.refresh() } }
     }
 
     // MARK: writing
@@ -68,6 +70,12 @@ struct TrelloNoteCard: View {
                 }
                 .scrollDisabled(note.drafts.count <= Self.rows)
                 .frame(height: CGFloat(min(Self.rows, note.drafts.count)) * Self.row)
+            } else if !note.unconfirmed.isEmpty {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 0) { ForEach(note.unconfirmed) { one in ConfirmRow(one: one) } }
+                }
+                .scrollDisabled(note.unconfirmed.count <= Self.confirmRows)
+                .frame(height: CGFloat(min(Self.confirmRows, note.unconfirmed.count)) * Self.checkRow)
             }
             NoteFoot()
         }
@@ -202,6 +210,27 @@ private struct CardLine: View {
     }
 }
 
+/// An evaluation that is in Trello and not in the calendar yet. The circle confirms it.
+private struct ConfirmRow: View {
+    let one: AddedCard
+    @State private var hover = false
+
+    var body: some View {
+        let note = TrelloNoteModel.shared
+        let card = note.checked(one), off = note.dropped.contains(one.id)
+        HStack(alignment: .top, spacing: Space.s) {
+            Button { note.confirm(one) } label: {
+                Image(systemName: hover ? "checkmark.circle.fill" : "circle").font(.system(size: 16, weight: .medium)).foregroundStyle(hover ? Ink.focus : Ink.secondary)
+                    .frame(width: 24, height: TrelloNoteCard.row).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hover = $0 }.disabled(note.phase == .sending)
+            .help(off ? "Take it off the board" : (card.list == .evaluations ? "It's right. Put it in my calendar" : "It's right"))
+            .accessibilityLabel("Confirm \(card.title)")
+            CheckRow(one: one)
+        }
+    }
+}
+
 /// A card that is already in Trello, with the words it came from.
 private struct CheckRow: View {
     let one: AddedCard
@@ -243,7 +272,7 @@ private struct CheckRow: View {
                     Image(systemName: off ? "arrow.uturn.backward" : "archivebox").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(off ? Ink.alarm : Ink.secondary)
                 }
                 .buttonStyle(IconButtonStyle(size: 20))
-                .help(off ? "Keep this" : (one.before == nil ? "Archive this card when you press All good" : "Put the card back as it was when you press All good"))
+                .help(off ? "Keep this" : (one.before == nil ? "Archive this card when you confirm" : "Put the card back as it was when you confirm"))
                 .accessibilityLabel(off ? "Keep this" : (one.before == nil ? "Archive this card" : "Put the card back as it was"))
             }
             .frame(height: 20)
@@ -261,7 +290,7 @@ private struct NoteFoot: View {
             Spacer(minLength: 0)
             if note.canUndo { Button("Undo") { note.undo() }.buttonStyle(ChipButtonStyle()) }
             else if !note.waiting.isEmpty { Button("Undo") { note.takeBack() }.buttonStyle(ChipButtonStyle()).help("Get the note back").disabled(note.phase == .sending) }
-            else if note.connected, note.drafts.isEmpty, note.pictures.isEmpty, !note.added.isEmpty {
+            if note.connected, note.drafts.isEmpty, note.pictures.isEmpty, note.waiting.isEmpty, !note.added.isEmpty {
                 Button("Check \(note.added.count)") { withAnimation(Motion.pick(Motion.morph)) { note.checking = true } }
                     .buttonStyle(ChipButtonStyle(tinted: Ink.focus)).help(CardCheck.title(note.added.count))
             }
@@ -278,6 +307,10 @@ private struct NoteFoot: View {
     }
 
     private func hint(_ note: TrelloNoteModel) -> String {
+        if !note.unconfirmed.isEmpty {
+            guard let name = note.calendarName else { return "Connect your calendar in Settings > Notes, then confirm these." }
+            return "Click a circle to put it in your calendar, \(name)."
+        }
         guard note.drafts.contains(where: { $0.list == .evaluations }) else { return "Each thing you write becomes a card." }
         guard let name = note.calendarName else { return "Your calendar isn't connected, so only Trello gets it." }
         return "Goes in your calendar, \(name), once you check it."
@@ -414,7 +447,7 @@ struct TrelloSettings: View {
                 }), displayedComponents: .hourAndMinute)
             }
         } footer: {
-            Text("Once a day, the island shows the cards your notes made, beside the words you wrote. You can fix a list, date, title or room there, and Trello follows. Evaluations go in your calendar only once you check them, so with this off, press Check in the note yourself.")
+            Text("Once a day, the island shows the cards your notes made, beside the words you wrote. You can fix a list, date, title or room there, and Trello follows. Evaluations go in your calendar only once you confirm them. You can also do that any time, with the circles under the note.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
