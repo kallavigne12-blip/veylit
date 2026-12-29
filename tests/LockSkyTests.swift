@@ -27,6 +27,9 @@ let night = SkyPainter.paint(moment(at(29, 23)), cover: 0.2, gloom: 0, drift: 3,
 func light(_ p: SkyPicture) -> Int { p.pixels.enumerated().reduce(0) { $1.offset % 4 == 3 ? $0 : $0 + Int($1.element) } / (p.width * p.height * 3) }
 check(light(noon) > 100 && light(night) < 60, "day is bright and night is dark: \(light(noon)), \(light(night))")
 check(noon.small().width == 9 && abs(light(noon.small()) - light(noon)) < 4, "the blurred copy has the same light")
+let glass = noon.glass()
+check(glass.width == 54 && abs(light(glass) - light(noon)) < 4, "so has the glass")
+check((1..<glass.width).allSatisfy { abs(Int(glass.pixels[(10 * glass.width + $0) * 4]) - Int(glass.pixels[(10 * glass.width + $0 - 1) * 4])) < 16 }, "without steps")
 check(SkyPainter.paint(moment(at(29, 12)), cover: 0.2, gloom: 0, drift: 3, width: 288, height: 180).pixels == noon.pixels, "the same moment looks the same")
 
 let w = LockWeather.parse(Data(#"{"timezone":"x","current":{"time":"2026-12-29T10:15","interval":900,"temperature_2m":-2.6,"weather_code":71,"cloud_cover":91}}"#.utf8), now: at(29, 10))!

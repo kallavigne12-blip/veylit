@@ -58,6 +58,27 @@ struct SkyPicture: Sendable {
         } } }
         return SkyPicture(width: w, height: h, pixels: out)
     }
+
+    /// The tiny version made larger with soft curves, so the glass shows no squares when it's stretched.
+    func glass(_ step: Int = 30, _ grow: Int = 6) -> SkyPicture {
+        let s = small(step), w = s.width * grow, h = s.height * grow
+        func weights(_ i: Int, _ count: Int) -> [(Int, Float)] {
+            let at = (Float(i) + 0.5) / Float(grow) - 0.5, base = at.rounded(.down), t = at - base
+            let k: [Float] = [(1 - t) * (1 - t) * (1 - t) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6]
+            return (0..<4).map { (max(0, min(count - 1, Int(base) + $0 - 1)), k[$0]) }
+        }
+        let across = (0..<w).map { weights($0, s.width) }
+        var out = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h {
+            let down = weights(y, s.height)
+            for x in 0..<w { for c in 0..<3 {
+                var sum: Float = 0
+                for (j, a) in down { for (i, b) in across[x] { sum += Float(s.pixels[(j * s.width + i) * 4 + c]) * a * b } }
+                out[(y * w + x) * 4 + c] = UInt8(max(0, min(255, sum.rounded())))
+            } }
+        }
+        return SkyPicture(width: w, height: h, pixels: out)
+    }
 }
 
 enum SkyPainter {
@@ -133,6 +154,8 @@ enum SkyPainter {
         let moonAt = (x: Float(0.28), y: Float(0.2)), angle = Float(m.moon) * 2 * .pi
         let moonOn = dark * smooth(0.02, 0.06, (1 - cos(angle)) / 2)
         let cosT: Float = cos(24 * .pi / 180), sinT: Float = sin(24 * .pi / 180)
+        // Golden when it's low, and gone once it has set.
+        let disc = mix(hex(0xffdc98), hex(0xfffdf2), smooth(3, 14, Float(m.altitude))), up = smooth(-1.4, 0, Float(m.altitude))
         let source = dark > 0.5 ? moonAt : (x: sx, y: sy)
         let ahead: Float = m.altitude > 8 ? -0.12 : 0.12
         // From a few wisps to a closed sky.
@@ -167,7 +190,7 @@ enum SkyPainter {
                             let d = hypotf(x - sx, y - sy)
                             p = mix(p, c.glow, min(1, (0.55 * expf(-d / 0.16) + 0.2 * expf(-d / 0.5)) * (1 - dark)))
                             p += RGB(repeating: star[row * width + col])
-                            if d < 0.04 { p = mix(p, hex(0xfffdf2), smooth(0.036, 0.032, d) * (1 - dark)) }
+                            if d < 0.04 { p = mix(p, disc, smooth(0.036, 0.032, d) * up) }
                             if moonOn > 0 {
                                 let ox = (x - moonAt.x) / 0.034, oy = (y - moonAt.y) / 0.034, r = hypotf(ox, oy)
                                 p = mix(p, c.glow, 0.28 * expf(-r * 0.034 / 0.09) * moonOn)
@@ -185,7 +208,9 @@ enum SkyPainter {
                                 if a > 0.002 {
                                     let side = max(-1, min(1, (source.x - x) / 0.35)) * 0.10
                                     let light = max(0, min(1, 0.62 + (q - cloud(u + side, v + ahead, t)) * 5 - smooth(0.55, 0.85, q) * 0.35))
-                                    p = mix(p, mix(c.shade, c.lit, light), a)
+                                    // Thin cloud in front of the sun glows, instead of turning it grey.
+                                    let through = 0.75 * expf(-(d / 0.07) * (d / 0.07)) * up
+                                    p = mix(p, mix(mix(c.shade, c.lit, light), disc, through), a)
                                 }
                             }
                             p = mix(p, grey, g)

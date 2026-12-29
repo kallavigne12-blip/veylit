@@ -184,10 +184,13 @@ final class LockSky {
         guard !painting else { return }
         painting = true; painted = Date()
         let city = Self.city, date = Date(), w = weatherNow
+        // The shape of the screen, so the sun stays round.
+        let size = Self.screen?.frame.size ?? CGSize(width: 16, height: 10)
+        let height = max(600, min(1440, Int((1440 * size.height / max(1, size.width) / 30).rounded()) * 30))
         Task.detached(priority: .userInitiated) {
             let moment = SkyMoment(date, latitude: city.latitude, longitude: city.longitude)
-            let p = SkyPainter.paint(moment, cover: w?.cover ?? 0.3, gloom: w?.gloom ?? 0, drift: date.timeIntervalSince1970 / 3600 * 0.15)
-            let small = p.small()
+            let p = SkyPainter.paint(moment, cover: w?.cover ?? 0.3, gloom: w?.gloom ?? 0, drift: date.timeIntervalSince1970 / 3600 * 0.15, height: height)
+            let small = p.glass()
             await MainActor.run {
                 let s = LockSky.shared
                 s.painting = false
@@ -251,8 +254,8 @@ final class LockSky {
     func pretend(_ date: Date, weather w: LockWeather, world a: [Headline], news b: [Headline], away line: AwayLine, battery level: Int) {
         (now, weather, world, news, away, battery, covering) = (date, w, a, b, line, level, true)
         let m = SkyMoment(date, latitude: Self.city.latitude, longitude: Self.city.longitude)
-        let p = SkyPainter.paint(m, cover: w.cover, gloom: w.gloom, drift: 0)
-        (picture, soft, dark) = (Self.image(p), Self.image(p.small()), m.altitude < -4)
+        let p = SkyPainter.paint(m, cover: w.cover, gloom: w.gloom, drift: 0, height: 930)
+        (picture, soft, dark) = (Self.image(p), Self.image(p.glass()), m.altitude < -4)
     }
 }
 
