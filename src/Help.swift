@@ -44,7 +44,7 @@ enum Help {
 
     /// Called as the island opens. True when the card should be what it opens on.
     static func announce() -> Bool {
-        guard pending(seen: P.defaults.string(forKey: "help.seen"), tips: P.tips), !Activities.shared.privacy else { return false }
+        guard Fork.showsHelp, pending(seen: P.defaults.string(forKey: "help.seen"), tips: P.tips), !Activities.shared.privacy else { return false }
         showingNews = true
         // A pointer passing by opens the island too. Only a real look counts as seen.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {

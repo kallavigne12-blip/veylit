@@ -41,7 +41,15 @@ func runTests() throws {
     check(state.events[0].start == at(9) && state.events[0].join == nil && state.mails[0].link != nil, "reads the helper's file")
     check((try? BrainState.read(Data("{}".utf8))) == nil, "refuses a file that isn't one")
 
-    check(IslandTab.bar.contains(.needs) && IslandTab.bar.contains(.note), "both tabs are in the bar")
+    check(IslandTab.bar.contains(.today) && IslandTab.bar.contains(.needs), "both tabs are in the bar")
+    P.set(true, "spacesTab")
+    check(!P.spaces && !P.spacesDrag && !IslandTab.bar.contains(.spaces), "no Desktops tab, even for someone who had turned it on")
+    P.defaults.removeObject(forKey: "spacesTab")
+    let island = IslandModel.shared
+    island.tab = .note
+    check(!IslandTab.bar.contains(.note) && island.relevantTab != .note, "the note opens from its shortcut only")
+    island.tab = .media
+    check(!Help.announce(), "no card of shortcuts after an update")
     print("PASS: helper file, free time, and deadlines")
     exit(0)
 }

@@ -344,7 +344,7 @@ final class IslandController {
     func toggle() {
         if model.mode == .expanded { return collapse() }
         if Help.announce() { return open(.help) }
-        open(model.tab == .help ? model.relevantTab : model.tab)
+        open(model.tab == .help || model.tab == .note ? model.relevantTab : model.tab)
     }
 
     func collapse() {

@@ -11,6 +11,10 @@ enum Fork {
     static let takesVeylitUpdates = false
     /// Veylit counts the Macs that run it. This copy isn't one of them, and sends nothing.
     static let countsUsers = false
+    /// The Desktops tab, its settings, and carrying windows to the notch. Off here, and nothing listens for drags.
+    static let showsDesktops = false
+    /// The ? in the island, and its card after an update. Off here: Settings > General lists the shortcuts.
+    static let showsHelp = false
 
     static let originalName = "Veylit"
     static let originalSource = URL(string: "https://github.com/code-savan/veylit")!

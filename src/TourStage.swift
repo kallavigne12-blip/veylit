@@ -10,7 +10,7 @@ enum TourScene: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The features on the last card, in the order they play.
-    static let everything: [TourScene] = [.music, .send, .copies, .note, .undo, .shelf, .focus, .meeting, .devices, .privacy, .light, .desktops]
+    static let everything: [TourScene] = [.music, .send, .copies, .note, .undo, .shelf, .focus, .meeting, .devices, .privacy, .light] + (Fork.showsDesktops ? [.desktops] : [])
 
     var name: String {
         switch self {

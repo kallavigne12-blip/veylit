@@ -78,6 +78,7 @@ struct TourStep {
                  detail: "It plays in the notch when nothing's happening, and strolls past while your music plays. Change your mind any time in Settings.",
                  extra: .pet),
     ]
+    @MainActor static var shown: [TourStep] { all.filter { $0.scene != .desktops || Fork.showsDesktops } }
 }
 
 private struct TourView: View {
@@ -86,7 +87,7 @@ private struct TourView: View {
     @State private var forward = true
     @State private var pet = P.pet
     var body: some View {
-        let steps = TourStep.all, s = steps[min(step, steps.count - 1)], last = step == steps.count - 1
+        let steps = TourStep.shown, s = steps[min(step, steps.count - 1)], last = step == steps.count - 1
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 switch s.extra {

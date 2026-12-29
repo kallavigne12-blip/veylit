@@ -444,11 +444,13 @@ struct IslandHeader: View {
             }
             .buttonStyle(IconButtonStyle(size: 26))
             .help(model.pinned ? "Unpin" : "Keep open")
-            Button { model.select(model.tab == .help ? model.relevantTab : .help) } label: {
-                Image(systemName: "questionmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.tab == .help ? Ink.primary : Ink.secondary)
+            if Fork.showsHelp {
+                Button { model.select(model.tab == .help ? model.relevantTab : .help) } label: {
+                    Image(systemName: "questionmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.tab == .help ? Ink.primary : Ink.secondary)
+                }
+                .buttonStyle(IconButtonStyle(size: 26))
+                .help("Shortcuts and gestures").accessibilityLabel("Shortcuts and gestures")
             }
-            .buttonStyle(IconButtonStyle(size: 26))
-            .help("Shortcuts and gestures").accessibilityLabel("Shortcuts and gestures")
             Button { AppDelegate.shared?.openSettings() } label: {
                 Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
             }

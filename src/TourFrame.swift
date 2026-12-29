@@ -121,7 +121,7 @@ struct TourFrame: View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 HStack(spacing: 1) {
-                    ForEach(Self.tabs.indices, id: \.self) { i in
+                    ForEach(Self.tabs.indices.filter { $0 != 3 || Fork.showsDesktops }, id: \.self) { i in   // 3 is Desktops
                         HStack(spacing: 4) {
                             Image(systemName: Self.tabs[i].symbol).font(.system(size: 8.5, weight: .semibold))
                             if i == tab { Text(Self.tabs[i].name).font(.system(size: 9, weight: .semibold)).fixedSize() }
@@ -135,7 +135,7 @@ struct TourFrame: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 3) { Text("53%").fixedSize().font(.system(size: 8.5, weight: .semibold)); Image(systemName: "battery.50percent").font(.system(size: 9)) }
                     .padding(.horizontal, 6).frame(height: 17).background(Capsule().fill(battery ? Ink.selected : Ink.well))
-                ForEach(["square.and.pencil", "pin.fill", "questionmark", "gearshape.fill"], id: \.self) { Image(systemName: $0).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Ink.secondary) }
+                ForEach(["pin.fill", "gearshape.fill"], id: \.self) { Image(systemName: $0).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Ink.secondary) }
             }
             .padding(.top, 5)
             inside().frame(maxHeight: .infinity)

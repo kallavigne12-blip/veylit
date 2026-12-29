@@ -67,7 +67,7 @@ enum IslandStyle: String, CaseIterable, Identifiable {
 enum IslandTab: String, CaseIterable, Identifiable {
     case media, today, needs, note, focus, spaces, shelf, clips, drop, recent, devices, help
     var id: String { rawValue }
-    /// Tabs shown in the tab bar. Devices opens from the battery button, help from the ?.
+    /// Tabs shown in the tab bar. Devices opens from the battery button, the note from ⌃⌥N, help from the ?.
     static var bar: [IslandTab] {
         allCases.filter {
             switch $0 {
@@ -75,7 +75,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
             case .clips: return P.clipsTab
             case .drop: return P.drop
             case .recent: return P.undo
-            case .devices, .help: return false
+            case .note, .devices, .help: return false
             default: return true
             }
         }
@@ -299,7 +299,7 @@ final class IslandModel {
         if Activities.shared.hasTimer && !MediaModel.shared.playing { return .focus }
         if MediaModel.shared.playing { return .media }
         if Activities.shared.hasTimer { return .focus }
-        return tab == .devices || tab == .help ? .media : tab
+        return tab == .note || tab == .devices || tab == .help ? .media : tab
     }
 
     // MARK: transient states
