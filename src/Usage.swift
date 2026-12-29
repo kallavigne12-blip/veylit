@@ -123,15 +123,25 @@ struct UsageRow: Equatable, Identifiable {
     var isOver: Bool { usual.map { share > $0 * 1.5 && share - $0 >= 2 } ?? false }
     var times: Double? { isOver ? usual.flatMap { $0 >= 0.3 ? share / $0 : nil } : nil }
 
-    /// Twenty dots of 5% each: a full row is the whole week, like the bar above it.
-    static let places = 20, each = 5.0
+    static let places = 20
 
-    /// The dots of the row. The ones in `over` are above the ordinary share, and there is always at least one of those to see.
-    func dots() -> (full: Int, over: Int) {
-        let all = share < 0.25 ? 0 : min(Self.places, max(1, Int((share / Self.each).rounded())))
-        guard isOver, let usual else { return (all, 0) }
-        let full = min(all - 1, Int((usual / Self.each).rounded()))
-        return (full, all - full)
+    /// Splits twenty dots between the rows, by what each one took of the part already used. Together they are always twenty,
+    /// and even a small use gets one. The dots in `over` are above the ordinary share.
+    static func dots(_ rows: [UsageRow]) -> [(full: Int, over: Int)] {
+        let used = rows.reduce(0) { $0 + $1.share }
+        guard used >= 0.25 else { return rows.map { _ in (0, 0) } }
+        let exact = rows.map { $0.share / used * Double(places) }
+        var all = zip(rows, exact).map { $0.share >= 0.25 ? max(1, Int($1)) : 0 }
+        while all.reduce(0, +) < places {
+            guard let i = all.indices.filter({ all[$0] > 0 }).max(by: { exact[$0] - Double(all[$0]) < exact[$1] - Double(all[$1]) }) else { break }
+            all[i] += 1
+        }
+        while all.reduce(0, +) > places, let i = all.indices.max(by: { all[$0] < all[$1] }), all[i] > 1 { all[i] -= 1 }
+        return zip(rows, all).map { row, n in
+            guard row.isOver, n > 0, let usual = row.usual else { return (n, 0) }
+            let full = min(n - 1, Int((usual / used * Double(places)).rounded()))
+            return (full, n - full)
+        }
     }
 }
 

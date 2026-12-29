@@ -72,14 +72,17 @@ let rows = UsageMath.rows(use, week: w, rate: 1, now: later)
 func row(_ k: String) -> UsageRow { rows.first { $0.key == k }! }
 check(row("/w/first-app").share == 6 && row("/w/first-app").runs == 1 && row("mail").runs == 2 && row("rest").share == 7, "the split")
 check(close(row("mail").usual ?? 0, 2) && row("mail").isOver && close(row("mail").times ?? 0, 3), "three times the usual")
-check(row("mail").dots() == (0, 1) && row("cards").usual == nil && row("cards").dots() == (1, 0), "grey dots only with something to compare")
+check(row("cards").usual == nil && !row("cards").isOver, "too much only with something to compare")
 let tight = UsageMath.rows(use, week: w, rate: 0.1, now: later)
 check(close(tight.reduce(0) { $0 + $1.share }, 20) && tight.allSatisfy { $0.share >= 0 }, "never more than Claude says")
-check(UsageMath.rows([], week: UsageWeek(percent: 0, resets: week.resets, read: later), rate: nil, now: later).allSatisfy { $0.share == 0 && $0.dots() == (0, 0) }, "an empty week")
-check(UsageRow(key: "x", share: 60).dots() == (12, 0) && UsageRow(key: "x", share: 0.3).dots() == (1, 0), "the ends of a row")
+check(UsageMath.rows([], week: UsageWeek(percent: 0, resets: week.resets, read: later), rate: nil, now: later).allSatisfy { $0.share == 0 }, "an empty week")
 
-func dots(_ share: Double, _ usual: Double? = nil) -> (full: Int, over: Int) { UsageRow(key: "x", share: share, usual: usual).dots() }
-check(dots(100) == (20, 0) && dots(50) == (10, 0) && dots(12, 4) == (1, 1) && dots(4, 1) == (0, 1) && dots(30, 10) == (2, 4), "a full row is the whole week")
+func dots(_ shares: [(Double, Double?)]) -> [[Int]] { UsageRow.dots(shares.map { UsageRow(key: "x", share: $0.0, usual: $0.1) }).map { [$0.full, $0.over] } }
+let split = dots([(19, nil), (13, nil), (7, nil), (12, 4), (3, 3)])
+check(split == [[7, 0], [5, 0], [3, 0], [1, 3], [1, 0]], "the dots split what is used: \(split)")
+check(dots([(97, nil), (0.5, nil), (0.5, nil), (0.5, nil), (0.1, nil)]) == [[17, 0], [1, 0], [1, 0], [1, 0], [0, 0]], "a small use still gets a dot, and together they stay twenty")
+check(dots([(1, nil)]) == [[20, 0]] && dots([(0, nil), (0, nil)]) == [[0, 0], [0, 0]] && dots([]).isEmpty, "one, none, nothing")
+check(dots([(60, nil), (2.6, 0.1)])[1] == [0, 1], "too much always shows")
 
 // The places.
 let begun = UsageMath.order(rows + [UsageRow(key: "/w/b", share: 3)], saved: [])
