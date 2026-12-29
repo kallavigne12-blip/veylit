@@ -233,7 +233,7 @@ final class IslandModel {
         if dropTargeted && P.drop { return 104 }
         if Activities.shared.privacy && [.today, .needs, .note, .recent, .spaces, .clips].contains(tab) { return 92 }
         switch tab {
-        case .media: return MediaModel.shared.active ? (compact ? 116 : 138) + (SecondPlayer.shared.shown == nil ? 0 : (compact ? 43 : 48)) : 72
+        case .media: return PlayerLayout.height
         case .today: return DayLayout.height
         case .needs: return NeedsCard.height
         case .note: return TrelloNoteCard.height
@@ -367,6 +367,10 @@ final class MediaModel {
     var rate: Double = 0
     var canSkip = true
     var supportsSkip15 = false
+    /// Nil when the app doesn't say. Some apps have no shuffle.
+    var shuffle: Bool?
+    /// 1 is off, 2 this song, 3 the whole list. Nil when the app doesn't say.
+    var repeats: Int?
     var error: String?
     var trackKey = ""
 
@@ -385,6 +389,12 @@ final class MediaModel {
         let id = bundleID.lowercased()
         return Self.browserIDs.contains { id == $0 || id.hasPrefix($0 + ".") }
     }
+
+    /// Jumping 15 seconds is of more use than the next song in a podcast, or in a video. Music sites send an album.
+    var skips15: Bool { supportsSkip15 || (isBrowser && album.isEmpty && duration > 0) }
+
+    /// Off, then the whole list, then this song.
+    static func nextRepeat(_ mode: Int) -> Int { mode == 1 ? 3 : (mode == 3 ? 2 : 1) }
 
     func elapsed(at date: Date = Date()) -> Double {
         let delta = rate > 0 ? date.timeIntervalSince(stamp) * rate : 0

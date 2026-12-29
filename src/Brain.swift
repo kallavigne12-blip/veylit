@@ -1,164 +1,122 @@
-// What the Today and Needs You tabs know.
+// Keeps the Today and Needs You tabs up to date.
 //
-// A helper app writes one file, and this reads it: <Application Support>/<our name>/Brain/state.json.
-// The island never talks to Gmail or Google Calendar itself. Until the file exists, the tabs show sample data
-// and say so. docs/BRAIN.md describes the file.
+// Events come from macOS Calendar the moment they change (CalendarEngine reads them). Deadlines come from your Trello
+// board, with the key you gave the note. Emails come from Claude, which searches your Gmail (MailCheck.swift).
+// The mails are kept in a file only you can read, so they are there after a restart. Nothing here is in the repository.
 
 import AppKit
 import Observation
 import SwiftUI
 
-struct BrainState: Codable, Equatable {
-    struct Event: Codable, Equatable, Identifiable {
-        var id: String
-        var title: String
-        var start: Date
-        var end: Date
-        var place: String?
-        var join: URL?
-    }
-    struct Deadline: Codable, Equatable, Identifiable {
-        var id: String
-        var title: String
-        var due: Date
-    }
-    struct Mail: Codable, Equatable, Identifiable {
-        var id: String
-        var from: String
-        var subject: String
-        /// One line on what they want.
-        var why: String
-        var draft: String
-        var link: URL?
-    }
-    var updated: Date
-    var events: [Event]
-    var deadlines: [Deadline]
-    var mails: [Mail]
-
-    static func read(_ data: Data) throws -> BrainState {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(BrainState.self, from: data)
-    }
-
-    /// Made-up people and plans, placed around the current time so that the tabs have something to show.
-    static func sample(now: Date, calendar: Calendar = .current) -> BrainState {
-        let half = 1800.0
-        let next = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / half).rounded(.up) * half)
-        func at(_ hours: Double) -> Date { next.addingTimeInterval(hours * 3600) }
-        func days(_ n: Int) -> Date { calendar.date(byAdding: .day, value: n, to: now) ?? now }
-        return BrainState(
-            updated: now,
-            events: [
-                Event(id: "s1", title: "Team stand-up", start: at(0), end: at(0.5), place: "Online", join: URL(string: "https://meet.google.com/")),
-                Event(id: "s2", title: "Lunch with Alex", start: at(1.5), end: at(2.5), place: "Café du Coin", join: nil),
-                Event(id: "s3", title: "Project review", start: at(3), end: at(4), place: "Room 204", join: nil),
-            ],
-            deadlines: [
-                Deadline(id: "d1", title: "Send the report", due: days(2)),
-                Deadline(id: "d2", title: "Scholarship form", due: days(9)),
-            ],
-            mails: [
-                Mail(id: "m1", from: "Sam Rivera", subject: "Thursday's meeting", why: "Asks if 2 PM still works for you",
-                     draft: "Hi Sam,\n\n2 PM on Thursday works for me. See you then!", link: nil),
-                Mail(id: "m2", from: "Maya Chen", subject: "Budget numbers", why: "Needs your numbers before Friday",
-                     draft: "Hi Maya,\n\nI'll send you the final numbers by Thursday evening.", link: nil),
-                Mail(id: "m3", from: "Leo Martin", subject: "Quick question", why: "Wants to know who owns the demo",
-                     draft: "Hi Leo,\n\nI'm running the demo this time. Happy to walk you through it.", link: nil),
-            ])
-    }
-}
-
-/// One line of the day: something planned, or the free time around it.
-enum DaySlot: Equatable, Identifiable {
-    case event(BrainState.Event)
-    case free(from: Date, to: Date?)
-
-    var id: String {
-        switch self {
-        case .event(let e): return "event " + e.id
-        case .free(let from, _): return "free \(from.timeIntervalSinceReferenceDate)"
-        }
-    }
-
-    /// A gap shorter than this isn't worth a line.
-    static let shortestGap: TimeInterval = 30 * 60
-
-    /// What's left of today, with the free time between.
-    static func rest(of events: [BrainState.Event], now: Date, calendar: Calendar = .current) -> [DaySlot] {
-        let left = events.filter { calendar.isDate($0.start, inSameDayAs: now) && $0.end > now }.sorted { $0.start < $1.start }
-        guard !left.isEmpty else { return [] }
-        var out: [DaySlot] = []
-        var cursor = now
-        for event in left {
-            if event.start.timeIntervalSince(cursor) >= shortestGap { out.append(.free(from: cursor, to: event.start)) }
-            out.append(.event(event))
-            cursor = max(cursor, event.end)
-        }
-        if calendar.isDate(cursor, inSameDayAs: now) { out.append(.free(from: cursor, to: nil)) }
-        return out
-    }
-
-    /// Deadlines that are still ahead, or due today, soonest first.
-    static func ahead(_ deadlines: [BrainState.Deadline], now: Date, calendar: Calendar = .current) -> [BrainState.Deadline] {
-        deadlines.filter { $0.due >= calendar.startOfDay(for: now) }.sorted { $0.due < $1.due }
-    }
-
-    static func when(_ due: Date, now: Date, calendar: Calendar = .current) -> String {
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: due)).day ?? 0
-        switch days {
-        case ..<1: return "today"
-        case 1: return "tomorrow"
-        default: return "in \(days) days"
-        }
-    }
-
-    static func length(_ seconds: TimeInterval) -> String {
-        let minutes = Int((seconds / 60).rounded(.down))
-        if minutes < 60 { return "\(minutes) min" }
-        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
-    }
-}
-
 @MainActor @Observable
 final class BrainModel {
     static let shared = BrainModel()
 
-    private(set) var state = BrainState.sample(now: Date())
-    /// True until the helper has written its file.
-    private(set) var isSample = true
-    /// Set when the file is there but can't be read.
+    private(set) var events: [BrainState.Event] = []
+    private(set) var deadlines: [BrainState.Deadline] = []
+    private var found: [BrainState.Mail] = []
+    /// Conversations you hid, until something new arrives in them.
+    private var hidden: [String] = P.defaults.stringArray(forKey: "mailHidden") ?? [] { didSet { P.set(hidden, "mailHidden") } }
+    var mails: [BrainState.Mail] { found.filter { !hidden.contains($0.key) } }
+
+    private(set) var checking = false
+    /// The last time Claude really looked.
+    private(set) var checked = P.defaults.object(forKey: "mailChecked") as? Date { didSet { P.set(checked, "mailChecked") } }
+    /// Why the last look didn't work.
     private(set) var problem: String?
 
-    @ObservationIgnored private var seen: Date?
+    @ObservationIgnored private var tried: Date?
+    @ObservationIgnored private var cardsRead = Date.distantPast
+    @ObservationIgnored private var readingCards = false
     @ObservationIgnored private var timer: Timer?
 
-    static var file: URL { P.support("Brain").appendingPathComponent("state.json") }
+    static var wantsMail: Bool { P.bool("needsMail", true) }
+    private static var file: URL { P.support("Brain").appendingPathComponent("mails.json") }
 
-    /// Looks at the file's date every few seconds, and reads it only when that has changed.
     func start() {
-        refresh()
-        let t = Timer(timeInterval: 5, repeats: true) { _ in MainActor.assumeIsolated { BrainModel.shared.refresh() } }
-        t.tolerance = 2
+        if let data = try? Data(contentsOf: Self.file) { found = (try? JSONDecoder().decode([BrainState.Mail].self, from: data)) ?? [] }
+        tried = checked
+        let t = Timer(timeInterval: 60, repeats: true) { _ in MainActor.assumeIsolated { BrainModel.shared.tick() } }
+        t.tolerance = 15
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        tick()
     }
 
-    func refresh() {
-        let path = BrainModel.file
-        guard let changed = (try? FileManager.default.attributesOfItem(atPath: path.path))?[.modificationDate] as? Date else { return }
-        guard changed != seen else { return }
-        seen = changed
-        do {
-            let fresh = try BrainState.read(Data(contentsOf: path))
-            withAnimation(Motion.smooth) { state = fresh; isSample = false; problem = nil }
-        } catch {
-            problem = "The helper's file can't be read. Showing what was there before."
+    private func tick() {
+        readCards(after: 300)
+        if !P.testCopy, !LockCards.isLocked, !Activities.shared.privacy, MailCheck.isDue(tried, now: Date(), opened: false) { checkMail() }
+    }
+
+    /// The Today tab opened.
+    func openedDay() { CalendarEngine.shared.refresh(); readCards(after: 15) }
+    /// The Needs You tab opened.
+    func openedMail() { if MailCheck.isDue(tried, now: Date(), opened: true) { checkMail() } }
+
+    // MARK: the day
+
+    func setEvents(_ new: [BrainState.Event]) { if new != events { withAnimation(Motion.smooth) { events = new } } }
+
+    private func readCards(after seconds: TimeInterval) {
+        let note = TrelloNoteModel.shared
+        guard let board = note.board, let client = note.client() else { if !deadlines.isEmpty { deadlines = [] }; return }
+        guard !readingCards, Date().timeIntervalSince(cardsRead) >= seconds else { return }
+        readingCards = true
+        Task {
+            defer { readingCards = false }
+            // Without an answer, what was there stays.
+            guard let lists = try? await client.lists(on: board.id), let cards = try? await client.cards(on: board.id) else { return }
+            cardsRead = Date()
+            guard note.connected else { return }
+            let new = BrainState.deadlines(cards, lists: lists, now: Date())
+            if new != deadlines { withAnimation(Motion.smooth) { deadlines = new } }
         }
     }
 
-    /// Only ordinary web links: the file comes from outside the app.
+    // MARK: the mail
+
+    func checkMail() {
+        guard Self.wantsMail, !checking else { return }
+        guard let program = CardFill.program() else { problem = "Claude Code isn't installed on this Mac."; return }
+        checking = true
+        tried = Date()
+        Task {
+            let outcome = await MailCheck.ask(program: program)
+            checking = false
+            guard Self.wantsMail else { return }
+            switch outcome {
+            case .mails(let new):
+                problem = nil
+                checked = Date()
+                withAnimation(Motion.smooth) { found = new }
+                save()
+            case .noGmail: problem = "Claude couldn't reach your Gmail."
+            case .noAnswer: problem = "Claude didn't answer. You may have to sign in to Claude Code again."
+            }
+        }
+    }
+
+    /// You don't want to answer this one.
+    func hide(_ mail: BrainState.Mail) { withAnimation(Motion.smooth) { hidden = Array((hidden + [mail.key]).suffix(200)) } }
+
+    /// Switched off in Settings: nothing from your mail stays on the disk.
+    func forgetMail() {
+        found = []; hidden = []; checked = nil; tried = nil; problem = nil
+        try? FileManager.default.removeItem(at: Self.file)
+    }
+
+    private func save() {
+        let folder = Self.file.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        guard let data = try? JSONEncoder().encode(found) else { return }
+        try? data.write(to: Self.file, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.file.path)
+    }
+
+    /// Made-up data, for tests/Pictures.swift.
+    func pretend(_ e: [BrainState.Event], _ d: [BrainState.Deadline], _ m: [BrainState.Mail]) { events = e; deadlines = d; found = m; tried = Date(); checked = tried }
+
+    /// Only ordinary web links: they come from outside the app.
     static func open(_ link: URL?) {
         guard let link, link.scheme?.lowercased() == "https" else { return }
         NSWorkspace.shared.open(link)

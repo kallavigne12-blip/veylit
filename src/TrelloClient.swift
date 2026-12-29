@@ -67,10 +67,12 @@ struct TrelloClient: Sendable {
         var url: String?
         var idList: String?
         var desc: String?
+        /// Ticked as done in Trello.
+        var dueComplete: Bool?
         var date: Date? { due.flatMap(TrelloClient.date) }
     }
+    struct List: Codable, Equatable, Sendable { var id: String; var name: String }
     private struct Board: Decodable {
-        struct List: Decodable { var id: String; var name: String }
         var id: String
         var name: String
         var url: String?
@@ -147,7 +149,10 @@ struct TrelloClient: Sendable {
     func delete(_ card: String) async throws { _ = try await raw(request("DELETE", "cards/\(card)")) }
 
     /// The board's open cards.
-    func cards(on board: String) async throws -> [Card] { try await get("boards/\(board)/cards/open", ["fields": "name,due,url,idList,desc"]) }
+    func cards(on board: String) async throws -> [Card] { try await get("boards/\(board)/cards/open", ["fields": "name,due,url,idList,desc,dueComplete"]) }
+
+    /// The board's open lists.
+    func lists(on board: String) async throws -> [List] { try await get("boards/\(board)/lists", ["filter": "open", "fields": "name"]) }
 
     // MARK: plumbing
 

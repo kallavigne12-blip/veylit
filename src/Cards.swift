@@ -127,7 +127,8 @@ private struct TransportRow: View {
     }
 }
 
-private struct ScrubberRow: View {
+struct ScrubberRow: View {
+    var tint = Color.white
     @State private var scrubbing: Double?
     var body: some View {
         let media = MediaModel.shared
@@ -135,7 +136,7 @@ private struct ScrubberRow: View {
             let elapsed = scrubbing ?? media.elapsed(at: Ticker.shared.now)
             HStack(spacing: 10) {
                 Text(clock(elapsed)).frame(width: 38, alignment: .leading)
-                CapsuleSlider(value: elapsed / max(1, media.duration), tint: .white, label: "Playback position",
+                CapsuleSlider(value: elapsed / max(1, media.duration), tint: tint, label: "Playback position",
                               onChange: { scrubbing = $0 * media.duration },
                               onCommit: { media.scrub(to: $0 * media.duration); scrubbing = nil })
                     .animation(scrubbing == nil ? .linear(duration: 0.5) : nil, value: elapsed)
@@ -155,7 +156,7 @@ private struct ScrubberRow: View {
 }
 
 /// A speaker whose waves fill with the level, and a short slider beside it.
-private struct VolumeControl: View {
+struct VolumeControl: View {
     var body: some View {
         let system = SystemModel.shared
         let silent = system.muted || system.volume < 0.001
@@ -181,7 +182,7 @@ private struct VolumeControl: View {
 }
 
 /// Where sound plays. A single glyph; the menu lists every output.
-private struct OutputPicker: View {
+struct OutputPicker: View {
     @State private var hover = false
     var body: some View {
         let system = SystemModel.shared

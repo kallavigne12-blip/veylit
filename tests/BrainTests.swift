@@ -1,4 +1,4 @@
-// Checks the file the helper writes, and the free time between plans.
+// The free time between plans, the deadlines, and what Now Playing remembers.
 import AppKit
 
 @MainActor
@@ -32,14 +32,37 @@ func runTests() throws {
     check(DaySlot.when(at(9, day: 12), now: at(23), calendar: calendar) == "tomorrow" && DaySlot.when(at(1, day: 14), now: at(23), calendar: calendar) == "in 3 days", "days are counted by date")
     check(DaySlot.length(5400) == "1 h 30 min" && DaySlot.length(7200) == "2 h" && DaySlot.length(1500) == "25 min", "lengths")
 
-    let json = """
-    {"updated":"2027-01-11T13:00:00Z","events":[{"id":"1","title":"Class","start":"2027-01-11T14:00:00Z","end":"2027-01-11T15:00:00Z"}],
-     "deadlines":[{"id":"d","title":"Form","due":"2027-01-11T22:00:00-05:00"}],
-     "mails":[{"id":"m","from":"Sam","subject":"Hi","why":"Asks","draft":"Hello","link":"https://mail.google.com/x"}]}
-    """
-    let state = try BrainState.read(Data(json.utf8))
-    check(state.events[0].start == at(9) && state.events[0].join == nil && state.mails[0].link != nil, "reads the helper's file")
-    check((try? BrainState.read(Data("{}".utf8))) == nil, "refuses a file that isn't one")
+    var party = event("party", at(0), at(0, day: 12)); party.allDay = true
+    check(DaySlot.rest(of: day + [party], now: at(8, 45), calendar: calendar).prefix(2) == [.event(party), .event(day[1])], "an all-day event stands first and takes no time")
+    check(DaySlot.rest(of: [party], now: at(20), calendar: calendar) == [.event(party)], "and doesn't make the evening busy")
+    check(DaySlot.next(of: day + [party], now: at(20), calendar: calendar)?.id == "tomorrow", "the first thing after today")
+
+    let media = MediaModel.shared
+    media.active = true; media.bundleID = "com.google.Chrome"; media.duration = 600; media.album = ""
+    check(media.skips15, "videos jump by 15 seconds")
+    media.album = "Black Sands"
+    check(!media.skips15, "music sites go to the next song")
+    check(MediaModel.nextRepeat(1) == 3 && MediaModel.nextRepeat(3) == 2 && MediaModel.nextRepeat(2) == 1, "repeat goes around")
+    P.supportRoot = FileManager.default.temporaryDirectory.appendingPathComponent("veylit-played-\(ProcessInfo.processInfo.processIdentifier)")
+    PlayedModel.shared.forget()
+    media.title = "Kiara"; media.artist = "Bonobo"; media.playing = true
+    PlayedModel.shared.keep(media)
+    check(PlayedModel.shared.songs.isEmpty, "nothing from a browser is remembered")
+    let uri = "spotify:track:" + String(repeating: "a1", count: 11)
+    media.bundleID = "com.spotify.client"
+    SecondPlayer.shared.heard("com.spotify.client", title: "Kiara", artist: "Bonobo", state: "Playing", uri: uri)
+    PlayedModel.shared.keep(media); PlayedModel.shared.keep(media)
+    check(PlayedModel.shared.songs.map(\.uri) == [uri] && PlayedModel.shared.before.isEmpty, "a song is kept once, and isn't in its own past")
+    media.title = "Kong"
+    check(PlayedModel.shared.before.count == 1 && PlayedModel.shared.uri(for: media) == nil, "the link belongs to one song")
+    PlayedModel.shared.forget()
+    try? FileManager.default.removeItem(at: P.supportRoot!)
+    check(PlayedSong.webLink(uri)?.absoluteString == "https://open.spotify.com/track/" + String(repeating: "a1", count: 11), "the link to share")
+    check(SecondPlayer.playScript("spotify:track:x\" to quit") == nil && PlayedSong.checked("https://bad.example") == nil, "only a real address reaches Spotify")
+    check(PlayedSong.words("Kiara", "Bonobo", uri: nil) == "Kiara by Bonobo", "or the words, without a link")
+    check(SleepTimer.isOver(.at(at(9)), now: at(9), track: "a", left: 100) && !SleepTimer.isOver(.at(at(10)), now: at(9), track: "b", left: 0), "stops at the time you picked")
+    check(SleepTimer.isOver(.song("a"), now: at(9), track: "a", left: 1) && SleepTimer.isOver(.song("a"), now: at(9), track: "b", left: 99) && !SleepTimer.isOver(.song("a"), now: at(9), track: "a", left: 60), "or when the song ends")
+    media.active = false; media.playing = false; media.title = ""; media.bundleID = ""; media.duration = 0; media.album = ""
 
     check(IslandTab.bar.contains(.today) && IslandTab.bar.contains(.needs), "both tabs are in the bar")
     P.set(true, "spacesTab")
@@ -53,7 +76,7 @@ func runTests() throws {
     let keys = EditMenu.make().items.flatMap { $0.submenu?.items ?? [] }
     check(keys.contains { $0.keyEquivalent == "v" && $0.action == #selector(NSText.paste(_:)) && $0.target == nil && $0.keyEquivalentModifierMask == .command }, "⌘V reaches the text boxes in Settings")
     check(!P.drop && !IslandTab.bar.contains(.drop) && IslandTab.bar.contains(.shelf), "no Drop, and the Shelf stays")
-    print("PASS: helper file, free time, and deadlines")
+    print("PASS: free time, deadlines, and Now Playing")
     exit(0)
 }
 

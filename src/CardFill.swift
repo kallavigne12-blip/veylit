@@ -178,13 +178,15 @@ enum CardFill {
     }
     private struct Answers: Decodable { var cards: [Answer] }
     /// What Claude Code prints around the answer.
-    private struct Envelope: Decodable { var is_error: Bool?; var structured_output: Answers? }
+    private struct Envelope<T: Decodable>: Decodable { var is_error: Bool?; var structured_output: T? }
 
-    static func read(_ data: Data) -> [Answer]? {
+    static func read(_ data: Data) -> [Answer]? { result(data, as: Answers.self)?.cards }
+
+    static func result<T: Decodable>(_ data: Data, as: T.Type) -> T? {
         // With mail or pictures, Claude Code prints one JSON per line, and the answer is the last result.
         let lines = [data] + data.split(separator: UInt8(ascii: "\n")).reversed()
-        guard let all = lines.lazy.compactMap({ try? JSONDecoder().decode(Envelope.self, from: $0) }).first(where: { $0.is_error != nil }), all.is_error == false else { return nil }
-        return all.structured_output?.cards
+        guard let all = lines.lazy.compactMap({ try? JSONDecoder().decode(Envelope<T>.self, from: $0) }).first(where: { $0.is_error != nil }), all.is_error == false else { return nil }
+        return all.structured_output
     }
 
     /// The cards that only the pictures show.
@@ -340,11 +342,17 @@ enum CardFill {
 
     /// Nil when Claude can't be asked or doesn't answer in time. The question goes through a pipe, so other apps can't read it.
     static func ask(_ question: String, program: String, mail: Bool = false, pictures: [Data] = [], seconds: Double = 120) async -> Reply? {
+        guard let data = await run(message(question, pictures), program: program, arguments: arguments(mail: mail, pictures: !pictures.isEmpty), mail: mail, seconds: seconds) else { return nil }
+        return read(data).map { Reply(answers: $0, sawMail: sawMail(data)) }
+    }
+
+    /// What Claude Code printed, or nil when it failed or took too long.
+    static func run(_ input: Data, program: String, arguments: [String], mail: Bool, seconds: Double) async -> Data? {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .utility).async {
                 let p = Process(), into = Pipe(), out = Pipe()
                 p.executableURL = URL(fileURLWithPath: program)
-                p.arguments = arguments(mail: mail, pictures: !pictures.isEmpty)
+                p.arguments = arguments
                 p.currentDirectoryURL = FileManager.default.temporaryDirectory
                 p.environment = surroundings(ProcessInfo.processInfo.environment, mail: mail)
                 p.standardInput = into; p.standardOutput = out; p.standardError = FileHandle.nullDevice
@@ -356,12 +364,12 @@ enum CardFill {
                     DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: stop)
-                try? into.fileHandleForWriting.write(contentsOf: message(question, pictures))
+                try? into.fileHandleForWriting.write(contentsOf: input)
                 try? into.fileHandleForWriting.close()
                 let data = out.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
                 stop.cancel()
-                done.resume(returning: p.terminationStatus == 0 ? read(data).map { Reply(answers: $0, sawMail: sawMail(data)) } : nil)
+                done.resume(returning: p.terminationStatus == 0 ? data : nil)
             }
         }
     }

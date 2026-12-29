@@ -413,7 +413,7 @@ struct ExpandedContent: View {
             PrivateCard()
         } else {
             switch tab {
-            case .media: MediaCard()
+            case .media: PlayerCard()
             case .today: DayCard()
             case .needs: NeedsCard()
             case .note: TrelloNoteCard()
@@ -525,7 +525,7 @@ private struct TabPill: View {
         case .shelf: return !Activities.shared.files.isEmpty
         case .today: return LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty || LiveCenter.shared.alarmDate != nil
         case .media: return MediaModel.shared.playing
-        case .needs: return !BrainModel.shared.isSample && !BrainModel.shared.state.mails.isEmpty
+        case .needs: return !BrainModel.shared.mails.isEmpty
         case .note: return TrelloNoteModel.shared.checkWaits
         default: return false
         }

@@ -139,6 +139,8 @@ final class MediaEngine: @unchecked Sendable {
         let rateValue = (d["playbackRate"] as? NSNumber)?.doubleValue ?? 1
         let rate = playing ? (rateValue > 0 ? rateValue : 1) : 0
         let canSkip = !(d["prohibitsSkip"] as? Bool ?? false)
+        let shuffle = (d["shuffleMode"] as? NSNumber).map { $0.intValue > 1 }
+        let repeats = (d["repeatMode"] as? NSNumber).map(\.intValue).flatMap { (1...3).contains($0) ? $0 : nil }
         let skip15 = (d["supportsFastForward15Seconds"] as? Bool ?? false) && (d["supportsRewind15Seconds"] as? Bool ?? false)
 
         if let b64 = d["artworkData"] as? String, !b64.isEmpty {
@@ -171,6 +173,8 @@ final class MediaEngine: @unchecked Sendable {
             if let accent, accent != m.accentNS { m.accentNS = accent; m.accent = Color(nsColor: accent) }
             if m.canSkip != canSkip { m.canSkip = canSkip }
             if m.supportsSkip15 != skip15 { m.supportsSkip15 = skip15 }
+            if m.shuffle != shuffle { m.shuffle = shuffle }
+            if m.repeats != repeats { m.repeats = repeats }
             if m.duration != duration { m.duration = duration }
             if timing || (newTrack && d["elapsedTimeMicros"] is NSNumber) {
                 m.elapsedBase = elapsed; m.stamp = stamp
@@ -186,6 +190,7 @@ final class MediaEngine: @unchecked Sendable {
             if newTrack {
                 let first = m.trackKey.isEmpty
                 m.trackKey = key
+                PlayedModel.shared.began(key)
                 if playing && !first && P.trackPeek { IslandModel.shared.showPeek(.track) }
             }
             LockCards.shared.reconcile()
@@ -238,6 +243,14 @@ final class MediaEngine: @unchecked Sendable {
     func toggle() { send(2) }
     func next() { send(4) }
     func previous() { send(5) }
+    func pause() { send(1) }
+    /// Shows the change at once, then asks what really happened: not every app does as it's told.
+    @MainActor func setShuffle(_ on: Bool) { MediaModel.shared.shuffle = on; change(["shuffle", on ? "3" : "1"]) }
+    @MainActor func setRepeat(_ mode: Int) { MediaModel.shared.repeats = mode; change(["repeat", String(mode)]) }
+    private func change(_ args: [String]) {
+        queue.async { self.run(args) }
+        queue.asyncAfter(deadline: .now() + 1) { self.refresh() }
+    }
 
     func seek(to seconds: Double) {
         guard seconds.isFinite, seconds >= 0 else { return }
@@ -554,6 +567,7 @@ final class CalendarEngine {
     private func clear() {
         let m = CalendarModel.shared
         m.title = nil; m.start = nil; m.end = nil; m.id = nil; m.location = nil; m.joinURL = nil
+        BrainModel.shared.setEvents([])
     }
 
     private func load() {
@@ -565,9 +579,16 @@ final class CalendarEngine {
             let now = Date()
             let calendars = store.calendars(for: .event)
             let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-43200), end: now.addingTimeInterval(7 * 86400), calendars: calendars)
-            let event = store.events(matching: predicate)
-                .filter { !$0.isAllDay && $0.status != .canceled && $0.endDate > now }
-                .sorted { $0.startDate < $1.startDate }.first
+            let all = store.events(matching: predicate)
+                .filter { $0.status != .canceled && $0.endDate > now }
+                .sorted { $0.startDate < $1.startDate }
+            let event = all.first { !$0.isAllDay }
+            // The Today tab shows the whole day, without what you declined.
+            let week = all.filter { $0.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined }.map { e in
+                BrainState.Event(id: "\(e.eventIdentifier ?? e.title ?? "") \(e.startDate.timeIntervalSince1970)", title: e.title ?? "", start: e.startDate, end: e.endDate,
+                                 place: e.location.map(CardFill.oneLine).flatMap { $0.isEmpty || $0.contains("://") ? nil : $0 },
+                                 join: CalendarEngine.meetingURL(in: [e.url?.absoluteString, e.location, e.notes]), allDay: e.isAllDay)
+            }
             let title = event?.title, start = event?.startDate, end = event?.endDate, id = event?.eventIdentifier
             let location = event?.location
             let join = event.flatMap { CalendarEngine.meetingURL(in: [$0.url?.absoluteString, $0.location, $0.notes]) }
@@ -576,6 +597,7 @@ final class CalendarEngine {
             let count = calendars.count
             Task { @MainActor in
                 CalendarEngine.shared.loading = false
+                BrainModel.shared.setEvents(week)
                 let m = CalendarModel.shared
                 if m.title != title { m.title = title }
                 if m.start != start { m.start = start }

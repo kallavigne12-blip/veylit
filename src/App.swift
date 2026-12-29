@@ -37,8 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if env["VEYLIT_SKIP_MONITOR"] == nil { SystemMonitor.shared.start(); SystemMonitor.shared.refreshAudio() }
         if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
         LiveCenter.shared.start()
-        BrainModel.shared.start()
         TrelloNoteModel.shared.start()
+        BrainModel.shared.start()
         Activities.shared.restoreShelf()
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()
@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 Activities.shared.tick()
                 LiveCenter.shared.tick()
+                SleepTimer.shared.tick()
             }
         }
         t.tolerance = 0.2

@@ -367,6 +367,7 @@ private struct StyleOption: View {
 private struct MediaPane: View {
     @AppStorage("showMediaVisualizer") private var showVisualizer = true
     @AppStorage("stillBrowserVisualizer") private var stillInBrowsers = false
+    @AppStorage("rememberSongs") private var remember = true
     @AppStorage("hudVolume") private var volume = true
     @AppStorage("hudBrightness") private var brightness = true
     @AppStorage("hudBattery") private var battery = true
@@ -380,6 +381,11 @@ private struct MediaPane: View {
                     .disabled(!showVisualizer)
                 Text("The browser setting includes YouTube and music sites. Hiding the bars keeps artwork and playback controls visible.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Songs you played") {
+                Toggle("Remember recent songs", isOn: $remember).onChange(of: remember) { _, on in if !on { PlayedModel.shared.forget() } }
+                if !PlayedModel.shared.songs.isEmpty { Button("Forget \(PlayedModel.shared.songs.count) Songs") { PlayedModel.shared.forget() } }
+                Text("The last 24 songs from your music apps, kept on this Mac. Nothing from browsers is remembered.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Browser playback") {
                 Toggle("Hide browser playback in the compact island", isOn: $island.hideBrowserPlayback)
@@ -409,6 +415,7 @@ private struct TodayPane: View {
     @AppStorage("allowLocalAlerts") private var local = false
     @AppStorage("iphoneActivities") private var iphone = true
     @AppStorage("clearShelf") private var clearShelf = true
+    @AppStorage("needsMail") private var needsMail = true
     var body: some View {
         let cal = CalendarModel.shared, live = LiveCenter.shared
         Form {
@@ -428,6 +435,13 @@ private struct TodayPane: View {
                     Text("Use Google Calendar")
                     Text("If the account is already added with Calendars on, use Connect Calendar. Otherwise choose Google, sign in, and leave Calendars on.").font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                Toggle("Look for emails that need my answer", isOn: $needsMail)
+                    .onChange(of: needsMail) { _, on in if on { BrainModel.shared.checkMail() } else { BrainModel.shared.forgetMail() } }
+            } header: { Text("Needs You") } footer: {
+                Text("Claude looks once an hour from 7 AM to 11 PM, and when you open the tab. It uses your Claude plan through Claude Code, so the mail it opens is sent to Claude. In Gmail it can only search and read. The drafts stay on this Mac, and only you can send them.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Show iPhone Live Activities", isOn: $iphone)

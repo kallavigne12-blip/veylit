@@ -15,6 +15,8 @@ final class SecondPlayer {
     struct Track: Equatable {
         var bundleID: String, title: String, artist: String, playing: Bool
         var changed = Date()
+        /// Spotify's own address for the song.
+        var uri: String?
         var app: String { bundleID == "com.spotify.client" ? "Spotify" : "Music" }
     }
     enum Command: String { case toggle = "playpause", next = "next track" }
@@ -46,8 +48,8 @@ final class SecondPlayer {
         for (id, name) in Self.announcements {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { note in
                 let info = note.userInfo
-                let title = info?["Name"] as? String ?? "", artist = info?["Artist"] as? String ?? "", state = info?["Player State"] as? String ?? ""
-                MainActor.assumeIsolated { SecondPlayer.shared.heard(id, title: title, artist: artist, state: state) }
+                let title = info?["Name"] as? String ?? "", artist = info?["Artist"] as? String ?? "", state = info?["Player State"] as? String ?? "", uri = info?["Track ID"] as? String
+                MainActor.assumeIsolated { SecondPlayer.shared.heard(id, title: title, artist: artist, state: state, uri: uri) }
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
@@ -56,10 +58,10 @@ final class SecondPlayer {
         }
     }
 
-    func heard(_ id: String, title: String, artist: String, state: String) {
+    func heard(_ id: String, title: String, artist: String, state: String, uri: String? = nil) {
         guard Self.announcements[id] != nil else { return }
         guard !title.isEmpty, state != "Stopped" else { forget(id); return }
-        let next = Track(bundleID: id, title: title, artist: artist, playing: state == "Playing")
+        let next = Track(bundleID: id, title: title, artist: artist, playing: state == "Playing", uri: uri)
         withAnimation(Motion.pick(Motion.morph)) { tracks[id] = next }
     }
 
@@ -83,6 +85,16 @@ final class SecondPlayer {
 
     func send(_ command: Command, to id: String) {
         guard let script = Self.script(command, for: id) else { return }
+        run(script, for: id)
+    }
+
+    nonisolated static func playScript(_ uri: String) -> String? {
+        PlayedSong.checked(uri).map { "tell application id \"com.spotify.client\" to play track \"\($0)\"" }
+    }
+    /// Plays that song in Spotify, and opens Spotify if it's closed.
+    func play(_ uri: String) { if let script = Self.playScript(uri) { run(script, for: "com.spotify.client") } }
+
+    private func run(_ script: String, for id: String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", script]

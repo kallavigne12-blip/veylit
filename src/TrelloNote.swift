@@ -285,7 +285,7 @@ final class TrelloNoteModel {
 
     // MARK: sending
 
-    private func client() -> TrelloClient? {
+    func client() -> TrelloClient? {
         if keys == nil { keys = TrelloVault.read() }
         return keys.map { TrelloClient(keys: $0) }
     }
@@ -454,6 +454,9 @@ final class TrelloNoteModel {
     func forgetLessons() { lessons = [] }
 
     // MARK: the AI
+
+    /// Made-up cards, for tests/Pictures.swift.
+    func pretend(_ board: TrelloBoard, _ cards: [AddedCard]) { self.board = board; added = cards }
 
     /// What Settings says about it.
     static var program: String? { CardFill.program() }
