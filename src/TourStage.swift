@@ -6,22 +6,24 @@ import AppKit
 import SwiftUI
 
 enum TourScene: String, CaseIterable, Identifiable {
-    case music, copies, note, undo, send, shelf, focus, meeting, desktops, devices, privacy, light, login
+    case music, today, needs, note, lock, copies, undo, send, shelf, focus, desktops, devices, privacy, light, login
     var id: String { rawValue }
 
     /// The features on the last card, in the order they play.
-    static let everything: [TourScene] = [.music] + (Fork.showsDrop ? [.send] : []) + [.copies, .note, .undo, .shelf, .focus, .meeting, .devices, .privacy, .light] + (Fork.showsDesktops ? [.desktops] : [])
+    static let everything: [TourScene] = [.music, .today, .needs, .note, .lock] + (Fork.showsDrop ? [.send] : []) + [.copies, .undo, .shelf, .focus, .devices, .privacy, .light] + (Fork.showsDesktops ? [.desktops] : [])
 
     var name: String {
         switch self {
         case .music: "Music"
         case .copies: "Copies"
-        case .note: "Notes"
+        case .note: "Note"
         case .undo: "Undo"
         case .send: "Send"
         case .shelf: "Shelf"
         case .focus: "Timer"
-        case .meeting: "Meetings"
+        case .today: "Today"
+        case .needs: "Needs You"
+        case .lock: "Lock Screen"
         case .desktops: "Desktops"
         case .devices: "Batteries"
         case .privacy: "Privacy"
@@ -36,9 +38,11 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .note: "square.and.pencil"
         case .undo: "arrow.uturn.backward"
         case .send: "paperplane.fill"
-        case .shelf: "tray.and.arrow.down.fill"
+        case .shelf: "tray.full.fill"
         case .focus: "timer"
-        case .meeting: "calendar"
+        case .today: "calendar"
+        case .needs: "exclamationmark.circle.fill"
+        case .lock: "lock.fill"
         case .desktops: "square.grid.2x2.fill"
         case .devices: "battery.75percent"
         case .privacy: "eye.slash.fill"
@@ -50,12 +54,14 @@ enum TourScene: String, CaseIterable, Identifiable {
         switch self {
         case .music: "Play, skip and scrub, whatever is playing"
         case .copies: "⌃⌥V opens everything you copied today"
-        case .note: "⌃⌥N for a note over anything"
+        case .note: "⌃⌥N turns what you write into cards and events"
         case .undo: "⌃⌥Z brings back a closed app or moved file"
         case .send: "Files to Windows and Android, no app there"
         case .shelf: "Park files in the notch while you work"
         case .focus: "A focus timer that stays in sight"
-        case .meeting: "Your next meeting, from Apple or Google Calendar"
+        case .today: "The rest of your day, and what is due soon"
+        case .needs: "People who wait for your answer, and nobody else"
+        case .lock: "The sky, the news and what's next while it's locked"
         case .desktops: "Every desktop, and windows between them"
         case .devices: "Headphones, mouse and Mac at a glance"
         case .privacy: "⌃⌥P hides it all before you share a screen"
@@ -71,13 +77,15 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .send: [(0, "Pick up a file in Finder"), (1.2, "Drag it to the notch and let go on Drop"), (3.7, "Choose the PC"), (5.2, "Click Save on the PC. It needs no app"), (8.5, "For a phone, choose Android phone and scan the code")]
         case .shelf: [(0, "Pick up a file in Finder"), (1.2, "Drag it to the notch and let go on Shelf"), (4.1, "It waits there while you do something else"), (6.6, "Drag it out where you need it")]
         case .copies: [(0, "Copy things the way you always do"), (3.1, "Press ⌃⌥V to see everything you copied"), (5.0, "Pick one with the arrows, even from this morning"), (6.8, "Press Return and it pastes where you were typing")]
-        case .note: [(0, "Press ⌃⌥N in any app"), (1.7, "Type. It saves by itself"), (5.6, "Esc puts it away")]
+        case .today: [(0, "The notch counts down to what's next"), (1.7, "Open it for the rest of your day, free time too"), (3.6, "Click Join, and you're in the call")]
+        case .needs: [(0, "Open Needs You in the notch"), (1.7, "Only people who wait for your answer are in there"), (4.0, "Claude wrote a reply. Copy it if you like it"), (7.3, "You press Send. Veylit never sends anything")]
+        case .note: [(0, "Press ⌃⌥N in any app, and write it your way"), (2.5, "Each thing finds its place: a Trello list, or an event"), (5.3, "Press ⌘↩. Claude checks the cards, then Trello gets them"), (7.5, "Exams and events reach your calendar once you click")]
+        case .lock: [(0, "Lock your Mac"), (1.6, "The real sky over your city, the news and what's next"), (4.0, "Click a story"), (5.9, "It opens as soon as you unlock")]
         case .undo: [(0, "Quit an app by accident?"), (2.2, "Press ⌃⌥Z and it comes back"), (4.6, "The Undo tab keeps the rest, moved files too")]
         case .focus: [(0, "Open Focus in the notch"), (1.8, "Pick a time and press Start"), (3.0, "The time stays in the notch while you work")]
-        case .meeting: [(0, "The notch counts down to your next meeting"), (1.7, "Open it and click Join"), (4.0, "You're in. Google Calendar works too")]
         case .desktops: [(0, "Hold a window by its title bar"), (1.2, "Drag it up to the notch"), (2.6, "Let go on another desktop"), (4.6, "Click that desktop to go there")]
         case .devices: [(0, "Click the battery in the notch"), (2.5, "Headphones, mouse and Mac in one place")]
-        case .privacy: [(0, "About to share your screen?"), (1.5, "Press ⌃⌥P. Titles and notes are hidden"), (5.0, "Press it again when you're done")]
+        case .privacy: [(0, "About to share your screen?"), (1.5, "Press ⌃⌥P. Names, messages and notes are hidden"), (5.0, "Press it again when you're done")]
         case .light: [(0, "Plug your Mac in"), (1.4, "The edge of the screen lights up, and the notch shows your battery")]
         case .login: [(0, "Turn your Mac on"), (2.0, "Veylit is already there")]
         }
@@ -89,10 +97,12 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .send: 12.6
         case .shelf: 10.8
         case .copies: 9.6
-        case .note: 7.4
+        case .today: 7.4
+        case .needs: 10.4
+        case .note: 10.8
+        case .lock: 9
         case .undo: 8.8
         case .focus: 7.6
-        case .meeting: 7.4
         case .desktops: 8.6
         case .devices: 6.4
         case .privacy: 7
@@ -107,10 +117,12 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .send: 3.1
         case .shelf: 3.1
         case .copies: 6
+        case .today: 2.8
+        case .needs: 3
         case .note: 5
+        case .lock: 3.4
         case .undo: 6.8
         case .focus: 2.2
-        case .meeting: 2.6
         case .desktops: 3.6
         case .devices: 4
         case .privacy: 3

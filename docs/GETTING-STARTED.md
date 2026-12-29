@@ -1,22 +1,22 @@
 # Getting started with Veylit
 
-1. Drag **Veylit** into **Applications** and open it.
-   This build isn't notarised yet. If macOS stops it, open **System Settings → Privacy & Security**
-   and choose **Open Anyway** for Veylit.
-2. Look at the top of your screen. That black shape is the island.
+1. Drag **Veylit** into **Applications**, eject this disk, and open Veylit from Applications.
+2. macOS stops it the first time, because Apple hasn't checked this app. Open **System Settings > Privacy & Security**,
+   scroll down and choose **Open Anyway**. Only do this if you trust the person who gave it to you.
+3. The tour opens by itself. You can see it again from the menu bar icon, with **Take the Tour**.
 
-**Try these**
-- Play a song in Music, Spotify or your browser. The app's icon and a waveform appear in the island.
-- Rest the pointer on the island to open it. Click it to keep it open. Press Esc to close.
-- Two-finger swipe left or right on the island to skip songs.
-- Drag a file onto the island to put it on the Shelf.
-- Press ⌃⌥V for everything you copied today, ⌃⌥N for a floating note, ⌃⌥Z to undo closing or moving something.
-- Click the **?** in the island to see every shortcut and gesture.
-- Lock your Mac (⌃⌘Q) while music plays to see the lock-screen player.
+You need macOS 14 or later.
 
-**Optional permissions**
-- **Calendar**, for Up Next and one-click Join (Settings → Activities).
-- **Notifications**, so alarms can sound when Veylit is in the background (Settings → Alerts).
-- **Accessibility**, only if you turn on "Show other apps' banners" (Settings → Alerts).
+**Shortcuts**
+- ⌃⌥Space opens the island, and ⌃⌥← and ⌃⌥→ move between its tabs.
+- ⌃⌥N opens the note, ⌃⌥V everything you copied, ⌃⌥Z brings back what you closed or moved, ⌃⌥P hides it all.
 
-To uninstall, quit Veylit from its menu-bar icon and move it to the Bin.
+**What to connect, if you want it**
+- **Calendar**, for Today: open the Today tab and choose Connect. Google Calendar works once the account is in System Settings.
+- **Trello**, for the note: Settings > Notes. Your board needs three lists named ÉVALUATIONS, SCHOOL and OTHER.
+- **Claude Code**, with your own Claude plan, for reply drafts and for checking cards. For email, connect Gmail to Claude first.
+  Reading your email is off until you turn it on in Settings > Today & Alerts.
+- **Full Disk Access**, only for text messages and Messenger. It also lets an app read your other files.
+- **Your city**, for the sky and the weather on the lock screen: Settings > Lock Screen.
+
+This version doesn't update itself. To remove it, quit Veylit from its menu bar icon and move it to the Bin.

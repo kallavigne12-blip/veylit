@@ -1,4 +1,5 @@
 // One moment of a tour scene. Nothing here keeps state: the time goes in, the picture comes out.
+// Today, Needs You, the note and the locked screen are in TourScenes.swift.
 
 import AppKit
 import SwiftUI
@@ -28,28 +29,28 @@ struct TourFrame: View {
     // MARK: Time
 
     /// 0 to 1, starting and ending gently. For things a hand moves.
-    private func go(_ start: Double, _ seconds: Double = 0.5) -> CGFloat {
+    func go(_ start: Double, _ seconds: Double = 0.5) -> CGFloat {
         let x = min(1, max(0, (t - start) / seconds))
         return x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2
     }
     /// 0 to 1 on the island's own spring.
-    private func pop(_ start: Double, _ response: Double = 0.36) -> CGFloat {
+    func pop(_ start: Double, _ response: Double = 0.36) -> CGFloat {
         guard t > start else { return 0 }
         let z = 0.82, w = 2 * Double.pi / response, d = w * (1 - z * z).squareRoot(), x = t - start
         return 1 - exp(-z * w * x) * (cos(d * x) + z * w / d * sin(d * x))
     }
     /// Visible between two moments, with a short fade at each end.
-    private func seen(_ from: Double, _ to: Double = .infinity, fade: Double = 0.18) -> Double {
+    func seen(_ from: Double, _ to: Double = .infinity, fade: Double = 0.18) -> Double {
         min(1, max(0, (t - from) / fade)) * min(1, max(0, (to - t) / fade))
     }
     /// Springs from one size to the next as time passes.
-    private func value(_ keys: [(Double, CGFloat)]) -> CGFloat {
+    func value(_ keys: [(Double, CGFloat)]) -> CGFloat {
         var v = keys[0].1
         for i in 1..<max(1, keys.count) { v += (keys[i].1 - keys[i - 1].1) * pop(keys[i].0) }
         return v
     }
     /// Where the pointer is: each entry is when it sets off, when it arrives, and where.
-    private func path(_ from: CGPoint, _ moves: [(Double, Double, CGPoint)]) -> CGPoint {
+    func path(_ from: CGPoint, _ moves: [(Double, Double, CGPoint)]) -> CGPoint {
         var p = from
         for m in moves {
             let k = go(m.0, m.1 - m.0)
@@ -57,13 +58,13 @@ struct TourFrame: View {
         }
         return p
     }
-    private func typed(_ text: String, _ from: Double, _ to: Double) -> String {
+    func typed(_ text: String, _ from: Double, _ to: Double) -> String {
         String(text.prefix(Int(Double(text.count) * min(1, max(0, (t - from) / (to - from))))))
     }
 
     // MARK: The line under the screen
 
-    private var caption: some View {
+    var caption: some View {
         let steps = scene.steps, i = steps.lastIndex { $0.at <= t } ?? 0
         return HStack(spacing: 8) {
             Text("\(i + 1)").font(.system(size: 10.5, weight: .bold, design: .rounded)).foregroundStyle(.black).frame(width: 17, height: 17).background(Circle().fill(Ink.focus))
@@ -73,7 +74,7 @@ struct TourFrame: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 12)
     }
 
-    private var menuBar: some View {
+    var menuBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "apple.logo"); Text("Finder").fontWeight(.bold); Text("File"); Text("Edit"); Text("View")
             Spacer()
@@ -83,7 +84,7 @@ struct TourFrame: View {
         .frame(width: Self.screen.width, height: 19).background(.black.opacity(0.16)).position(x: 256, y: 9.5)
     }
 
-    @ViewBuilder private var picture: some View {
+    @ViewBuilder var picture: some View {
         switch scene {
         case .music: music
         case .send: send
@@ -92,21 +93,23 @@ struct TourFrame: View {
         case .note: note
         case .undo: undo
         case .focus: focus
-        case .meeting: meeting
+        case .today: today
+        case .needs: needs
         case .desktops: desktops
         case .devices: devices
         case .privacy: privacy
         case .light: light
+        case .lock: lock
         case .login: login
         }
     }
 
     // MARK: - The notch
 
-    private static let wide: CGFloat = 356, closed: CGFloat = 112
+    static let wide: CGFloat = 356, closed: CGFloat = 112
 
     /// The island at one size, with whatever is in it. The top edge flares like the real one.
-    private func island<V: View>(_ w: CGFloat, _ h: CGFloat, @ViewBuilder _ inside: () -> V) -> some View {
+    func island<V: View>(_ w: CGFloat, _ h: CGFloat, @ViewBuilder _ inside: () -> V) -> some View {
         let open = min(1, max(0, (h - 20) / 60)), shape = IslandShape(flare: 5, radius: 9 + 13 * open)
         return ZStack(alignment: .top) { Color.black; inside() }
             .frame(width: max(40, w) + 10, height: max(18, h), alignment: .top).clipShape(shape)
@@ -114,14 +117,16 @@ struct TourFrame: View {
             .position(x: 256, y: max(18, h) / 2)
     }
 
-    private static let tabs: [(symbol: String, name: String)] = [("play.fill", "Now Playing"), ("calendar", "Today"), ("timer", "Focus"), ("square.grid.2x2.fill", "Desktops"), ("tray.fill", "Shelf"), ("paperplane.fill", "Drop"), ("arrow.uturn.backward", "Undo")]
+    static let tabs: [(symbol: String, name: String)] = [("play.fill", "Now Playing"), ("calendar", "Today"), ("timer", "Focus"), ("square.grid.2x2.fill", "Desktops"), ("tray.full.fill", "Shelf"), ("paperplane.fill", "Drop"), ("arrow.uturn.backward", "Undo"), ("exclamationmark.circle.fill", "Needs You")]
+    /// Needs You sits after Today. 3 is Desktops, 5 is Drop.
+    static let order = [0, 1, 7, 2] + (Fork.showsDesktops ? [3] : []) + [4] + (Fork.showsDrop ? [5] : []) + [6]
 
     /// The row of tabs along the top, with one of them open.
-    private func card<V: View>(_ tab: Int, battery: Bool = false, @ViewBuilder _ inside: () -> V) -> some View {
+    func card<V: View>(_ tab: Int, battery: Bool = false, @ViewBuilder _ inside: () -> V) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 HStack(spacing: 1) {
-                    ForEach(Self.tabs.indices.filter { ($0 != 3 || Fork.showsDesktops) && ($0 != 5 || Fork.showsDrop) }, id: \.self) { i in   // 3 is Desktops, 5 is Drop
+                    ForEach(Self.order, id: \.self) { i in
                         HStack(spacing: 4) {
                             Image(systemName: Self.tabs[i].symbol).font(.system(size: 8.5, weight: .semibold))
                             if i == tab { Text(Self.tabs[i].name).font(.system(size: 9, weight: .semibold)).fixedSize() }
@@ -143,29 +148,29 @@ struct TourFrame: View {
         .padding(.horizontal, 14).frame(width: Self.wide)
     }
 
-    private func well<V: View>(height: CGFloat = 32, @ViewBuilder _ inside: () -> V) -> some View {
+    func well<V: View>(height: CGFloat = 32, @ViewBuilder _ inside: () -> V) -> some View {
         HStack(spacing: 9) { inside() }.padding(.horizontal, 10).frame(height: height)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Ink.well))
     }
-    private func two(_ a: String, _ b: String, size: CGFloat = 11) -> some View {
+    func two(_ a: String, _ b: String, size: CGFloat = 11) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(a).font(.system(size: size, weight: .semibold)); Text(b).font(.system(size: size - 1.5)).foregroundStyle(Ink.secondary)
         }.lineLimit(1)
     }
-    private func chip(_ text: String, _ fill: Color = Ink.fillHover, _ ink: Color = .white, size: CGFloat = 9.5, down: Bool = false) -> some View {
+    func chip(_ text: String, _ fill: Color = Ink.fillHover, _ ink: Color = .white, size: CGFloat = 9.5, down: Bool = false) -> some View {
         Text(text).font(.system(size: size, weight: .semibold)).foregroundStyle(ink).fixedSize()
             .padding(.horizontal, 10).frame(height: 21).background(Capsule().fill(fill)).scaleEffect(down ? 0.93 : 1)
     }
 
     /// The two halves that appear when a file is held over the notch.
-    private func targets(shelf: Bool, drop: Bool) -> some View {
+    func targets(shelf: Bool, drop: Bool) -> some View {
         HStack(spacing: 8) {
             target("tray.and.arrow.down.fill", "Shelf", "Keep it handy", .white, 0.08, shelf)
             target("paperplane.fill", "Drop", "Send to a PC or phone", Ink.drop, 0.14, drop)
         }
         .padding(EdgeInsets(top: 24, leading: 12, bottom: 11, trailing: 12)).frame(width: Self.wide, height: 118)
     }
-    private func target(_ symbol: String, _ title: String, _ detail: String, _ tint: Color, _ fill: Double, _ on: Bool) -> some View {
+    func target(_ symbol: String, _ title: String, _ detail: String, _ tint: Color, _ fill: Double, _ on: Bool) -> some View {
         VStack(spacing: 3) {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? tint : Ink.secondary)
             Text(title).font(.system(size: 11.5, weight: .semibold)); Text(detail).font(.system(size: 9.5)).foregroundStyle(Ink.tertiary)
@@ -177,7 +182,7 @@ struct TourFrame: View {
     }
 
     /// What the notch shows while it's closed.
-    private func slim(_ symbol: String, _ text: String, _ tint: Color, ring: Double? = nil) -> some View {
+    func slim(_ symbol: String, _ text: String, _ tint: Color, ring: Double? = nil) -> some View {
         HStack {
             if let ring { ProgressRing(progress: ring, tint: tint, lineWidth: 2).frame(width: 11, height: 11) }
             else { Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(tint) }
@@ -190,7 +195,7 @@ struct TourFrame: View {
     // MARK: - The desktop
 
     /// A light app window.
-    private func window<V: View>(_ title: String, _ w: CGFloat, _ h: CGFloat, @ViewBuilder _ inside: () -> V) -> some View {
+    func window<V: View>(_ title: String, _ w: CGFloat, _ h: CGFloat, @ViewBuilder _ inside: () -> V) -> some View {
         VStack(spacing: 0) {
             ZStack {
                 HStack(spacing: 4) {
@@ -208,7 +213,7 @@ struct TourFrame: View {
     }
 
     /// The white page Finder draws for a file.
-    private func page(_ symbol: String, _ size: CGFloat = 34) -> some View {
+    func page(_ symbol: String, _ size: CGFloat = 34) -> some View {
         ZStack(alignment: .topTrailing) {
             Path { p in
                 let w = size * 0.78, h = size, f = size * 0.24
@@ -220,8 +225,8 @@ struct TourFrame: View {
         .frame(width: size * 0.78, height: size)
     }
 
-    private static let beach = CGPoint(x: 50, y: 156)
-    private func finder(held: Bool) -> some View {
+    static let beach = CGPoint(x: 50, y: 156)
+    func finder(held: Bool) -> some View {
         window("Downloads", 212, 116) {
             HStack(alignment: .top, spacing: 0) {
                 ForEach([("photo", "Beach.jpg"), ("doc.text", "Invoice.pdf"), ("film", "Trip.mov")], id: \.1) { f in
@@ -237,7 +242,7 @@ struct TourFrame: View {
     }
 
     /// The file under the pointer while it's being dragged.
-    private func ghost(_ at: CGPoint, _ from: Double, _ to: Double) -> some View {
+    func ghost(_ at: CGPoint, _ from: Double, _ to: Double) -> some View {
         VStack(spacing: 3) {
             print(40)
             Text("Beach.jpg").font(.system(size: 8, weight: .medium)).padding(.horizontal, 4).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 3).fill(.blue))
@@ -245,7 +250,7 @@ struct TourFrame: View {
         .scaleEffect(1 - 0.45 * go(to - 0.02, 0.2)).opacity(0.9 * seen(from, to + 0.16, fade: 0.12)).position(x: at.x, y: at.y + 4)
     }
 
-    private func pointer(_ at: CGPoint, clicks: [Double] = [], holds: [(Double, Double)] = []) -> some View {
+    func pointer(_ at: CGPoint, clicks: [Double] = [], holds: [(Double, Double)] = []) -> some View {
         let down = clicks.contains { t >= $0 - 0.08 && t < $0 + 0.12 } || holds.contains { t >= $0.0 && t < $0.1 }
         return ZStack(alignment: .topLeading) {
             ForEach(clicks, id: \.self) { c in
@@ -257,10 +262,10 @@ struct TourFrame: View {
         }
         .frame(width: 0, height: 0, alignment: .topLeading).position(at)
     }
-    private static let arrow = NSCursor.arrow.image, tip = NSCursor.arrow.hotSpot
+    static let arrow = NSCursor.arrow.image, tip = NSCursor.arrow.hotSpot
 
     /// Keys at the bottom of the screen, pressed one after another.
-    private func keys(_ caps: [String], _ at: Double, x: CGFloat = 256, y: CGFloat = 208) -> some View {
+    func keys(_ caps: [String], _ at: Double, x: CGFloat = 256, y: CGFloat = 208) -> some View {
         HStack(spacing: 5) {
             ForEach(caps.indices, id: \.self) { i in
                 let down = t > at + Double(i) * 0.09 && t < at + 0.75
@@ -275,20 +280,20 @@ struct TourFrame: View {
     }
 
     /// A photo: a different corner of the desktop picture each time, so it's a real one.
-    private func photo(_ radius: CGFloat = 6, _ corner: UnitPoint = .bottomLeading, zoom: CGFloat = 2.1) -> some View {
+    func photo(_ radius: CGFloat = 6, _ corner: UnitPoint = .bottomLeading, zoom: CGFloat = 2.1) -> some View {
         TourWallpaper().scaleEffect(zoom, anchor: corner).clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
     /// How Finder shows a picture: the picture itself, with a thin white edge.
-    private func print(_ w: CGFloat) -> some View {
+    func print(_ w: CGFloat) -> some View {
         photo(1).padding(w * 0.05).background(.white).frame(width: w, height: w * 0.76).compositingGroup().shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.8)
     }
-    private func lines(_ widths: [CGFloat], _ gray: Double = 0.82) -> some View {
+    func lines(_ widths: [CGFloat], _ gray: Double = 0.82) -> some View {
         VStack(alignment: .leading, spacing: 7) { ForEach(widths.indices, id: \.self) { Capsule().fill(Color(white: gray)).frame(width: widths[$0], height: 4) } }
     }
 
     // MARK: - Scenes
 
-    @ViewBuilder private var music: some View {
+    @ViewBuilder var music: some View {
         let next = t > 4.2, open = seen(1.6, 6.45, fade: 0.14)
         let at = path(CGPoint(x: 352, y: 176), [(0.4, 1.45, CGPoint(x: 262, y: 10)), (3.1, 3.9, CGPoint(x: 289, y: 100)), (5.7, 6.6, CGPoint(x: 372, y: 190))])
         let w = value([(0, 156), (1.45, Self.wide), (6.4, 156)]), h = value([(0, 20), (1.45, 124), (6.4, 20)])
@@ -319,20 +324,20 @@ struct TourFrame: View {
         }
         pointer(at, clicks: [4.2])
     }
-    private func art(_ next: Bool) -> some View {
+    func art(_ next: Bool) -> some View {
         RoundedRectangle(cornerRadius: 5, style: .continuous).fill(LinearGradient(colors: next ? [Color(red: 0.2, green: 0.2, blue: 0.6), Color(red: 0.9, green: 0.3, blue: 0.6)] : [.orange, Color(red: 0.95, green: 0.35, blue: 0.4)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay(GeometryReader { g in Circle().fill(.white.opacity(0.85)).frame(width: g.size.width * 0.34).position(x: g.size.width * 0.62, y: g.size.height * 0.42) })
     }
-    private var bars: some View {
+    var bars: some View {
         HStack(alignment: .center, spacing: 1.8) { ForEach(0..<5) { i in Capsule().fill(.orange).frame(width: 2, height: 4 + 7 * abs(sin(t * (3.1 + Double(i) * 0.7) + Double(i)))) } }.frame(height: 12)
     }
 
     /// Both start the same way: a file is picked up in Finder and carried to the notch.
-    private func carry(to half: CGPoint) -> [(Double, Double, CGPoint)] {
+    func carry(to half: CGPoint) -> [(Double, Double, CGPoint)] {
         [(0.25, 0.95, CGPoint(x: Self.beach.x + 4, y: Self.beach.y + 6)), (1.25, 2.15, CGPoint(x: 250, y: 24)), (2.4, 3.0, half)]
     }
 
-    @ViewBuilder private var shelf: some View {
+    @ViewBuilder var shelf: some View {
         let at = path(CGPoint(x: 170, y: 214), carry(to: CGPoint(x: 222, y: 90)) + [(4.0, 4.6, CGPoint(x: 330, y: 196)), (5.9, 6.6, CGPoint(x: 262, y: 10)), (6.8, 7.3, CGPoint(x: 128, y: 62)), (7.6, 8.6, CGPoint(x: 372, y: 190))])
         let w = value([(0, Self.closed), (2.0, Self.wide), (4.4, 150), (6.55, Self.wide), (8.3, Self.closed)])
         let h = value([(0, 20), (2.0, 118), (3.4, 122), (4.4, 20), (6.55, 122), (8.3, 20)])
@@ -364,7 +369,7 @@ struct TourFrame: View {
         pointer(at, holds: [(1.05, 3.4), (7.45, 8.8)])
     }
 
-    @ViewBuilder private var send: some View {
+    @ViewBuilder var send: some View {
         let pc = CGPoint(x: 128, y: 98), at = path(CGPoint(x: 170, y: 214), carry(to: CGPoint(x: 394, y: 90)) + [(3.9, 4.6, pc), (5.2, 5.9, CGPoint(x: 250, y: 200)), (8.4, 8.9, CGPoint(x: 262, y: 10)), (9.1, 9.5, CGPoint(x: 198, y: 98)), (9.9, 10.4, CGPoint(x: 330, y: 206))])
         let done = min(1, max(0, (t - 6.6) / 1.2))
         let w = value([(0, Self.closed), (2.0, Self.wide), (5.6, 160), (8.8, Self.wide), (12.2, Self.closed)])
@@ -422,7 +427,7 @@ struct TourFrame: View {
         ghost(at, 1.2, 3.4)
         pointer(at, clicks: [4.9, 9.65], holds: [(1.05, 3.4)])
     }
-    private func place(_ symbol: String, _ name: String, _ detail: String, down: Bool = false, wifi: Bool = false) -> some View {
+    func place(_ symbol: String, _ name: String, _ detail: String, down: Bool = false, wifi: Bool = false) -> some View {
         VStack(spacing: 2) {
             Image(systemName: symbol).font(.system(size: 13)).frame(width: 30, height: 30).background(Circle().fill(down ? Ink.selected : Ink.fill))
                 .overlay(alignment: .bottomTrailing) { if wifi { Image(systemName: "wifi").font(.system(size: 5.5, weight: .bold)).foregroundStyle(.black).frame(width: 11, height: 11).background(Circle().fill(Ink.drop)) } }
@@ -432,7 +437,7 @@ struct TourFrame: View {
         }.frame(width: 72)
     }
 
-    @ViewBuilder private var copies: some View {
+    @ViewBuilder var copies: some View {
         let mark = go(0.5, 0.6)
         let at = path(CGPoint(x: 60, y: 200), [(0.0, 0.45, CGPoint(x: 38, y: 80)), (0.5, 1.1, CGPoint(x: 150, y: 80)), (2.3, 2.85, CGPoint(x: 392, y: 104)), (3.2, 3.8, CGPoint(x: 470, y: 214))])
         window("Trip notes", 214, 150) {
@@ -455,7 +460,7 @@ struct TourFrame: View {
         pointer(at, clicks: [2.9], holds: [(0.5, 1.15)]).opacity(1 - go(3.9, 0.2))
     }
     /// The clipboard window: its own dark glass, in the middle of the screen, never in the notch.
-    private var board: some View {
+    var board: some View {
         let pick = t < 5.35 ? 0 : t < 5.8 ? 1 : 2
         let rows: [(String, String, String)] = [("text.alignleft", "12 Palm Street, 2nd floor", "Notes · now"), ("link", "tryveylit.com", "Safari · 25m"), ("photo", "Picture", "Photos · 8:14 AM"), ("text.alignleft", "Two tickets, row F", "Mail · 7:52 AM")]
         return VStack(spacing: 0) {
@@ -488,30 +493,12 @@ struct TourFrame: View {
         .compositingGroup().shadow(color: .black.opacity(0.5), radius: 20, y: 10)
     }
 
-    private var site: some View {
+    var site: some View {
         window("Weekend plans", 300, 176) {
             VStack(alignment: .leading, spacing: 9) { photo(5, .topTrailing, zoom: 1.4).frame(width: 276, height: 62); lines([240, 262, 200, 250, 130]) }.padding(12)
         }
     }
-    private var paper: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 9) { Image(systemName: "sidebar.left"); Spacer(); Text("B").fontWeight(.bold); Text("I").italic(); Image(systemName: "photo"); Image(systemName: "square.and.pencil"); Image(systemName: "ellipsis"); Image(systemName: "xmark") }.font(.system(size: 9.5, weight: .medium)).opacity(0.85)
-            Group { if t < 1.9, scene == .note { Text("Title").opacity(0.4) } else { Text(scene == .note ? typed("Ideas for Sunday", 1.9, 2.9) : "Gift for Ada") } }.font(.system(size: 14, weight: .bold)).frame(height: 17)
-            Text(scene == .note ? typed("Call the venue\nBook two taxis\nAsk Ada about the cake", 3.1, 5.2) : "The blue scarf\nIt's a surprise").font(.system(size: 10.5)).lineSpacing(3).opacity(0.9)
-            Spacer(minLength: 0)
-        }
-        .padding(12).frame(width: 206, height: 150, alignment: .topLeading).background(Color(red: 0.13, green: 0.16, blue: 0.21).opacity(0.95))
-        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.8)).compositingGroup().shadow(color: .black.opacity(0.45), radius: 16, y: 8)
-    }
-
-    @ViewBuilder private var note: some View {
-        site.position(x: 180, y: 130)
-        island(Self.closed, 20) { EmptyView() }
-        paper.opacity(seen(1.15, 6.35, fade: 0.16)).position(x: 392, y: 108)
-        keys(["⌃", "⌥", "N"], 0.75); keys(["esc"], 6.0)
-    }
-
-    @ViewBuilder private var undo: some View {
+    @ViewBuilder var undo: some View {
         let gone = t > 1.35 && t < 2.85, back = pop(2.85)
         let at = path(CGPoint(x: 420, y: 200), [(4.5, 5.3, CGPoint(x: 262, y: 10)), (7.6, 8.3, CGPoint(x: 420, y: 200))])
         window("Photos", 236, 140) {
@@ -529,7 +516,7 @@ struct TourFrame: View {
         }
         pointer(at).opacity(go(4.2, 0.2))
     }
-    private func tile(_ symbol: String, _ tint: Color, _ name: String, _ what: String, _ ago: String) -> some View {
+    func tile(_ symbol: String, _ tint: Color, _ name: String, _ what: String, _ ago: String) -> some View {
         VStack(spacing: 3) {
             Image(systemName: symbol).font(.system(size: 11)).frame(width: 23, height: 23).background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.gradient))
             Text(name).font(.system(size: 8.5, weight: .semibold))
@@ -537,7 +524,7 @@ struct TourFrame: View {
         }.padding(.horizontal, 7).frame(width: 76, height: 62).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Ink.well))
     }
 
-    @ViewBuilder private var focus: some View {
+    @ViewBuilder var focus: some View {
         let at = path(CGPoint(x: 360, y: 190), [(0.3, 1.05, CGPoint(x: 262, y: 10)), (1.7, 2.3, CGPoint(x: 398, y: 78)), (3.0, 3.8, CGPoint(x: 330, y: 200))]), left = 1500 - max(0, Int(t - 2.8))
         window("Chapter one", 300, 176) { VStack(alignment: .leading, spacing: 9) { Text("Chapter one").font(.system(size: 13, weight: .bold)); lines([250, 262, 240, 256, 190, 248, 262, 120]) }.padding(14) }.position(x: 256, y: 134)
         island(value([(0, Self.closed), (1.0, Self.wide), (2.85, 172)]), value([(0, 20), (1.0, 104), (2.85, 20)])) {
@@ -552,28 +539,7 @@ struct TourFrame: View {
         pointer(at, clicks: [2.6])
     }
 
-    @ViewBuilder private var meeting: some View {
-        let at = path(CGPoint(x: 360, y: 190), [(0.7, 1.5, CGPoint(x: 262, y: 10)), (2.1, 2.8, CGPoint(x: 386, y: 46)), (4.0, 4.8, CGPoint(x: 440, y: 214))])
-        ZStack {
-            window("Design review", 280, 160) {
-                HStack(spacing: 8) { ForEach([("A", Color.purple), ("S", Color.teal)], id: \.0) { p in
-                    RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.16)).overlay(Text(p.0).font(.system(size: 20, weight: .bold)).foregroundStyle(.white).frame(width: 46, height: 46).background(Circle().fill(p.1.gradient)))
-                } }.padding(10)
-            }
-        }.scaleEffect(0.95 + 0.05 * pop(3.7)).opacity(seen(3.7)).position(x: 256, y: 132)
-        island(value([(0, 156), (1.5, Self.wide), (3.35, Self.closed)]), value([(0, 20), (1.5, 104), (3.35, 20)])) {
-            slim("calendar", "5m", .purple.mix(.white, 0.45)).frame(width: 156, height: 20).opacity(1 - seen(1.5, fade: 0.1))
-            card(1) {
-                VStack(spacing: 6) {
-                    well { Capsule().fill(.purple).frame(width: 3, height: 20); two("Design review", "In 5 minutes · Google Meet", size: 10.5); Spacer(); chip("Join", Ink.focus, .black, down: abs(t - 3.1) < 0.12) }
-                    well { Image(systemName: "alarm.fill").font(.system(size: 11)).foregroundStyle(Ink.alarm); Text("Alarm").font(.system(size: 10.5, weight: .semibold)); Spacer(); Text("7:00 AM").font(.system(size: 9)).foregroundStyle(Ink.secondary); chip("Set", Ink.alarm.opacity(0.25), Ink.alarm) }
-                }
-            }.frame(height: 104).opacity(seen(1.65, 3.4, fade: 0.12))
-        }
-        pointer(at, clicks: [3.1])
-    }
-
-    @ViewBuilder private var desktops: some View {
+    @ViewBuilder var desktops: some View {
         let grab = CGPoint(x: 150, y: 112), slot = CGPoint(x: 330, y: 70)
         let at = path(CGPoint(x: 210, y: 214), [(0.2, 0.9, grab), (1.2, 2.1, CGPoint(x: 256, y: 28)), (2.6, 3.4, slot), (4.3, 4.6, CGPoint(x: 344, y: 74)), (5.6, 6.4, CGPoint(x: 420, y: 210))])
         let small = 1 - 0.66 * go(1.9, 0.5), held = t > 1.0 && t < 4.0
@@ -591,10 +557,10 @@ struct TourFrame: View {
         if held { plan.scaleEffect(small, anchor: UnitPoint(x: 0.33, y: 0.07)).position(x: at.x + 30, y: at.y + 45) }
         pointer(at, clicks: [5.0], holds: [(1.0, 4.0)])
     }
-    private var plan: some View {
+    var plan: some View {
         window("Budget", 176, 104) { HStack(alignment: .bottom, spacing: 9) { ForEach([26, 44, 34, 58, 48, 66], id: \.self) { h in RoundedRectangle(cornerRadius: 2).fill(.teal.gradient).frame(width: 15, height: CGFloat(h)) } }.padding(12).frame(maxHeight: .infinity, alignment: .bottom) }
     }
-    private func desk(_ n: Int, here: Bool, windows: Int, lit: Bool) -> some View {
+    func desk(_ n: Int, here: Bool, windows: Int, lit: Bool) -> some View {
         HStack(spacing: 9) {
             ZStack {
                 TourWallpaper(second: n == 2 ? 1 : 0).frame(width: 66, height: 44).clipShape(RoundedRectangle(cornerRadius: 5))
@@ -607,27 +573,26 @@ struct TourFrame: View {
         .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white.opacity(lit ? 0.8 : 0), lineWidth: 1.5))
     }
 
-    @ViewBuilder private var devices: some View {
+    @ViewBuilder var devices: some View {
         let at = path(CGPoint(x: 360, y: 190), [(0.2, 0.95, CGPoint(x: 262, y: 10)), (1.4, 2.0, CGPoint(x: 328, y: 13)), (4.9, 5.7, CGPoint(x: 400, y: 200))])
         island(value([(0, Self.closed), (0.9, Self.wide), (5.5, Self.closed)]), value([(0, 20), (0.9, 104), (2.3, 126), (5.5, 20)])) {
             card(t < 2.3 ? 1 : -1, battery: t > 2.2) {
-                if t < 2.3 { well { Image(systemName: "calendar").font(.system(size: 11)); Text("No more meetings this week").font(.system(size: 10.5, weight: .medium)); Spacer() } }
+                if t < 2.3 { well { Image(systemName: "calendar").font(.system(size: 11)); Text("Nothing left today").font(.system(size: 10.5, weight: .medium)); Spacer() } }
                 else { VStack(spacing: 5) { gear("airpodspro", "AirPods Pro", "Connected", 82, Ink.focus); gear("magicmouse.fill", "Magic Mouse", "Charge it soon", 14, Ink.alarm); gear("laptopcomputer", "This Mac", "On battery", 53, .white) } }
             }.frame(height: t < 2.3 ? 104 : 126).opacity(seen(1.05, 5.55))
         }
         pointer(at, clicks: [2.25])
     }
-    private func gear(_ symbol: String, _ name: String, _ detail: String, _ level: Int, _ tint: Color) -> some View {
+    func gear(_ symbol: String, _ name: String, _ detail: String, _ level: Int, _ tint: Color) -> some View {
         HStack(spacing: 9) {
             Image(systemName: symbol).font(.system(size: 11)).frame(width: 25, height: 25).background(Circle().fill(Ink.fill)); two(name, detail, size: 10); Spacer()
             Text("\(level)%").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(tint).padding(.horizontal, 9).frame(height: 18).background(Capsule().fill(Ink.well))
         }
     }
 
-    @ViewBuilder private var privacy: some View {
+    @ViewBuilder var privacy: some View {
         let on = t > 1.95 && t < 5.9
         site.position(x: 180, y: 130)
-        paper.opacity(1 - seen(1.95, fade: 0.16)).position(x: 392, y: 108)
         island(value([(0, 230), (1.95, 176), (5.9, 230)]), 20) {
             HStack { Image(systemName: "calendar").foregroundStyle(.purple.mix(.white, 0.45)); Text("Dinner with Ada").lineLimit(1); Spacer(); Text("25m") }.font(.system(size: 9.5, weight: .semibold)).padding(.horizontal, 11).frame(width: 230, height: 20).opacity(on ? 0 : 1)
             HStack { Image(systemName: "eye.slash.fill"); Spacer(); Text("Privacy on") }.font(.system(size: 9.5, weight: .semibold)).padding(.horizontal, 11).frame(width: 176, height: 20).opacity(on ? seen(2.0, 5.95) : 0)
@@ -635,7 +600,7 @@ struct TourFrame: View {
         keys(["⌃", "⌥", "P"], 1.65); keys(["⌃", "⌥", "P"], 5.6)
     }
 
-    @ViewBuilder private var light: some View {
+    @ViewBuilder var light: some View {
         let glow = seen(1.4, 5.2, fade: 0.45)
         Group {
             Rectangle().strokeBorder(Ink.focus, lineWidth: 16).blur(radius: 14)
@@ -650,7 +615,7 @@ struct TourFrame: View {
         }.shadow(color: .black.opacity(0.4), radius: 4, y: 3).position(x: 85 - 190 * (1 - go(0.5, 0.8)) - 95, y: 178)
     }
 
-    @ViewBuilder private var login: some View {
+    @ViewBuilder var login: some View {
         let at = path(CGPoint(x: 360, y: 190), [(3.0, 3.8, CGPoint(x: 262, y: 10))])
         island(value([(0, Self.closed), (2.2, 156), (3.75, Self.wide)]), value([(0, 20), (3.75, 104)])) {
             slim("calendar", "25m", .purple.mix(.white, 0.45)).frame(width: 156, height: 20).opacity(seen(2.35, 3.8))

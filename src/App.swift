@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
+        // Someone new chooses whether Claude reads their mail. Whoever had this on by default keeps it.
+        if P.defaults.object(forKey: "needsMail") == nil { P.set(P.bool("onboarded", false) || P.launchAtLogin, "needsMail") }
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleOpenApplication(_:withReplyEvent:)),
                                                      forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenApplication))
     }
@@ -74,12 +76,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         setupStatusItem()
         hotKeys.start()
-        if Bundle.main.bundleURL.path.hasPrefix("/Volumes/") {
-            // From the disk, the next version you install isn't the one that opens.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                MainActor.assumeIsolated { LiveCenter.shared.post(title: "Veylit is running from the disk", detail: "Quit it, eject the disk, then open it from Applications.", kind: "disk") }
-            }
-        }
         VeylitShortcuts.updateAppShortcutParameters()
     }
 

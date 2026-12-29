@@ -251,7 +251,7 @@ final class LockSky {
         }
     }
 
-    private static func image(_ p: SkyPicture) -> NSImage? {
+    static func image(_ p: SkyPicture) -> NSImage? {
         guard let data = CGDataProvider(data: Data(p.pixels) as CFData),
               let cg = CGImage(width: p.width, height: p.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: p.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }

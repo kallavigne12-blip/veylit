@@ -76,6 +76,24 @@ func draw() {
     shot("note-events", TrelloNoteCard())
     TrelloNoteModel.shared.text = ""
 
+    // The tour: moments of each new scene, then every card. Never with the real desktop picture.
+    TourWallpaper.picture = nil
+    for (scene, times) in [(TourScene.music, [3.0]), (.today, [0.8, 2.8, 3.62, 5.5]), (.needs, [2.6, 4.6, 6.4, 9.2]), (.note, [1.4, 3.0, 5.0, 6.6, 8.0, 9.6]), (.lock, [0.8, 3.0, 4.9, 7.8]), (.privacy, [1.0, 3.0]), (.devices, [1.6, 4.0]), (.shelf, [7.3])] {
+        Tour.frames(of: scene, at: times, to: folder.appendingPathComponent("tour").path, scale: 2)
+    }
+    for i in TourStep.shown.indices {
+        let host = NSHostingView(rootView: Tour.card(i).background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: Tour.size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.6))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { print("FAIL: tour card \(i + 1)"); continue }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("tour-card-\(i + 1).png"))
+        window.contentView = nil
+    }
+    print("tour: \(TourStep.shown.count) cards")
+
     // The locked screen, at the size of a 13-inch MacBook Air.
     var toronto = Calendar(identifier: .gregorian); toronto.timeZone = TimeZone(identifier: "America/Toronto")!
     for (name, hour, code, cover) in [("lock-morning", 9, 1, 0.3), ("lock-sunset", 16, 2, 0.4), ("lock-night-snow", 22, 71, 0.9)] {

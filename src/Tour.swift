@@ -1,4 +1,4 @@
-// The first-run tour: seven cards at most. Each one shows its feature moving, and
+// The first-run tour: eight cards. Each one shows its feature moving, and
 // has one thing to try for real or one thing to switch on.
 
 import AppKit
@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 enum Tour {
     private static var window: NSWindow?
-    fileprivate static let size = CGSize(width: 560, height: 604)
+    static let size = CGSize(width: 560, height: 604)
 
     static func show() {
         if window == nil {
@@ -24,6 +24,9 @@ enum Tour {
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
+
+    /// One card by itself, so it can be drawn without opening the app.
+    static func card(_ step: Int) -> some View { TourView(step: step) }
 
     static func close() { window?.close(); window?.contentView = nil }
 
@@ -59,14 +62,23 @@ struct TourStep {
 
     @MainActor static let all: [TourStep] = [
         TourStep(scene: .music, title: "Your notch does things now",
-                 detail: "Rest the pointer at the top of the screen, or press ⌃⌥Space. Music, meetings, timers and files live there.",
+                 detail: "Rest the pointer at the top of the screen, or press ⌃⌥Space. ⌃⌥← and ⌃⌥→ move from tab to tab.",
                  extra: .button("Open It") { IslandController.shared?.open(IslandModel.shared.tab) }),
         TourStep(scene: .send, title: "Send to Windows and Android",
                  detail: "Drag files onto the notch and pick a PC, or scan the code with a phone. Nothing to install on the other side.",
                  extra: .button("Show Drop") { IslandController.shared?.open(.drop) }),
-        TourStep(scene: .copies, title: "Nothing gets lost",
-                 detail: "⌃⌥V opens a window with everything you copied today. ⌃⌥Z brings back an app you closed or a file you moved. ⌃⌥N opens a note that becomes Trello cards.",
-                 extra: .button("Show Clipboard") { ClipboardController.shared.show() }),
+        TourStep(scene: .today, title: "Your day at a glance",
+                 detail: "Today shows what's left, your free time and what's due soon. Click a day to see it in Google Calendar.",
+                 extra: .button("Open Today") { IslandController.shared?.open(.today) }),
+        TourStep(scene: .needs, title: "See who's waiting on you",
+                 detail: "Claude reads your email and texts to find who needs a response, and writes a draft. It needs Claude Code on this Mac. You choose what it may read.",
+                 extra: .button("Choose What It Reads") { AppDelegate.shared?.openSettings(pane: .today) }),
+        TourStep(scene: .note, title: "Write it once",
+                 detail: "One note can hold an exam, an errand and a birthday. Veylit makes the Trello cards, and puts exams and events in your calendar once you check them.",
+                 extra: .button("Open the Note") { IslandController.shared?.open(.note) }),
+        TourStep(scene: .lock, title: "Something to see when it's locked",
+                 detail: "The sky follows your city's weather. The calendar only says Class or Busy, so nobody reads your plans. Pick your city in Settings > Lock Screen.",
+                 extra: .button("Show Me") { LockSky.shared.preview() }),
         TourStep(scene: .desktops, title: "Move windows between desktops",
                  detail: "Drag a window to the notch and drop it on another desktop.",
                  extra: .desktops),
