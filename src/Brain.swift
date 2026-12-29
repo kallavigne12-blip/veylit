@@ -26,6 +26,7 @@ final class BrainModel {
     private(set) var problem: String?
 
     @ObservationIgnored private var tried: Date?
+    @ObservationIgnored private var pretending = false
     @ObservationIgnored private var cardsRead = Date.distantPast
     @ObservationIgnored private var readingCards = false
     @ObservationIgnored private var timer: Timer?
@@ -49,9 +50,9 @@ final class BrainModel {
     }
 
     /// The Today tab opened.
-    func openedDay() { CalendarEngine.shared.refresh(); readCards(after: 15) }
+    func openedDay() { guard !pretending else { return }; CalendarEngine.shared.refresh(); readCards(after: 15) }
     /// The Needs You tab opened.
-    func openedMail() { if MailCheck.isDue(tried, now: Date(), opened: true) { checkMail() } }
+    func openedMail() { if !pretending, MailCheck.isDue(tried, now: Date(), opened: true) { checkMail() } }
 
     // MARK: the day
 
@@ -114,7 +115,7 @@ final class BrainModel {
     }
 
     /// Made-up data, for tests/Pictures.swift.
-    func pretend(_ e: [BrainState.Event], _ d: [BrainState.Deadline], _ m: [BrainState.Mail]) { events = e; deadlines = d; found = m; tried = Date(); checked = tried }
+    func pretend(_ e: [BrainState.Event], _ d: [BrainState.Deadline], _ m: [BrainState.Mail]) { pretending = true; events = e; deadlines = d; found = m; tried = Date(); checked = tried }
 
     /// Only ordinary web links: they come from outside the app.
     static func open(_ link: URL?) {
