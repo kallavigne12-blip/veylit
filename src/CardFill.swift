@@ -1,24 +1,39 @@
-// Fills in what a note left out: a date, a time or a room.
+// Checks a card before it goes to Trello, and fills in what the note left out: a date, a time or a room.
 //
-// The card is made first, from the words alone. Then Claude reads those words beside the calendar and the
+// The words give the first version of the card. Then Claude reads those words beside the calendar and the
 // board, looks in Gmail, and answers with the blanks it can fill. Every answer has to name where it came from, so the
-// evening check can show it. A blank without a source stays blank, and nothing the person wrote
-// is ever changed.
+// evening check can show it. A blank without a source stays blank. A list, title or date that was read wrong is
+// corrected, but never one the person set by hand.
 //
 // Claude Code does the thinking, signed in with the person's own plan. It gets no files and no commands. In Gmail
 // it can search and read, and nothing else.
 
 import Foundation
 
-/// Something the note left out.
+/// Something the AI filled in or corrected.
 struct CardBlank: Codable, Equatable, Sendable {
-    enum Field: String, Codable, Sendable {
-        case date, time, place
-        var name: String { self == .place ? "room" : rawValue }
-    }
-    var field: Field
+    var field: CardField
     /// Where the answer was, in words: "Thermo, Jan 12".
     var source: String
+    /// What the card said before, when this is a correction.
+    var was: String?
+}
+
+/// A card on its way to Trello.
+struct ReadCard: Codable, Equatable, Sendable {
+    var card: CardDraft
+    var filled: [CardBlank] = []
+    /// False when the AI was off, or didn't answer.
+    var seen = false
+}
+
+/// A note you sent. It is saved, so quitting doesn't lose it.
+struct WaitingNote: Codable, Equatable, Identifiable, Sendable {
+    var id = UUID()
+    var text: String
+    var cards: [ReadCard]
+    /// The AI had its turn, so only Trello is left.
+    var ready = false
 }
 
 /// One line that Claude may take an answer from.
@@ -61,8 +76,18 @@ enum CardFill {
     // MARK: the question
 
     static let rules = """
-    You complete task cards for a student. Each card came from a quick note in French, English or both.
-    For each card, fill only the fields listed under "missing", and only from the note's own words, the numbered lines or an email you read.
+    You check task cards for a student before they are created. Each card was read by simple rules from a quick note in
+    French, English or both, so some are wrong.
+
+    First, compare each card with its words, and correct what the rules got wrong. Answer null for everything that is right.
+    - list: "evaluations" for an exam, test or quiz, and for work to hand in or present. "school" for other school work, and always
+      for studying, even for an exam. "other" for the rest, clubs and student groups included.
+    - kind: exam, handIn, presentation, study, meeting or plain. Give it only with a new list.
+    - title: short, in the language of the note, like "Stats: Exam (30%)". Correct it only if it is wrong or unclear.
+    - date or time: if the words clearly say another one, give the right one with source 0.
+    Never correct a field listed under "set by hand".
+
+    Then fill the fields listed under "missing", and only from the note's own words, the numbered lines or an email you read.
     - date is YYYY-MM-DD, time is HH:MM on a 24-hour clock, place is a room or an address copied as written.
     - An exam usually takes place in its course's regular slot and room. Use that when the course clearly matches.
     - "source" is the number of the line that shows it, 0 when the note's own words show it, or -1 when an email shows it.
@@ -74,25 +99,27 @@ enum CardFill {
 
     static let schema = """
     {"type":"object","additionalProperties":false,"required":["cards"],"properties":{"cards":{"type":"array","items":\
-    {"type":"object","additionalProperties":false,"required":["card","date","date_source","time","time_source","place","place_source","mail"],"properties":{\
-    "card":{"type":"integer"},"date":{"type":["string","null"]},"date_source":{"type":["integer","null"]},\
+    {"type":"object","additionalProperties":false,"required":["card","list","kind","title","date","date_source","time","time_source","place","place_source","mail"],"properties":{\
+    "card":{"type":"integer"},"list":{"type":["string","null"],"enum":["evaluations","school","other",null]},\
+    "kind":{"type":["string","null"],"enum":["exam","handIn","presentation","study","meeting","plain",null]},"title":{"type":["string","null"]},\
+    "date":{"type":["string","null"]},"date_source":{"type":["integer","null"]},\
     "time":{"type":["string","null"]},"time_source":{"type":["integer","null"]},\
     "place":{"type":["string","null"]},"place_source":{"type":["integer","null"]},"mail":{"type":["string","null"]}}}}}}
     """
 
-    static func missing(_ card: CardDraft) -> [CardBlank.Field] {
-        var all: [CardBlank.Field] = []
+    static func missing(_ card: CardDraft) -> [CardField] {
+        var all: [CardField] = []
         if card.date == nil { all.append(.date) }
         if !card.hasTime { all.append(.time) }
         if (card.place ?? "").isEmpty { all.append(.place) }
         return all
     }
 
-    static func question(_ cards: [CardDraft], clues: [CardClue], now: Date, calendar: Calendar = .current) -> String {
-        var s = "Now: \(stamp("EEEE yyyy-MM-dd HH:mm", calendar).string(from: now))\n\nCards:\n"
+    static func question(_ cards: [CardDraft], note: String, clues: [CardClue], now: Date, calendar: Calendar = .current) -> String {
+        var s = "Now: \(stamp("EEEE yyyy-MM-dd HH:mm", calendar).string(from: now))\nThe whole note: \(String(note.split(whereSeparator: \.isNewline).joined(separator: " / ").prefix(2000)))\n\nCards:\n"
         for (i, card) in cards.enumerated() {
             let date = card.date.map { stamp(card.hasTime ? "EEE yyyy-MM-dd HH:mm" : "EEE yyyy-MM-dd", calendar).string(from: $0) } ?? "none"
-            s += "\(i + 1). title: \(oneLine(card.title)) | list: \(card.list.name) | date: \(date) | note: \(oneLine(card.words)) | missing: \(missing(card).map(\.rawValue).joined(separator: ", "))\n"
+            s += "\(i + 1). title: \(oneLine(card.title)) | list: \(card.list.name) | date: \(date) | words: \(oneLine(card.words)) | set by hand: \(card.mine.isEmpty ? "nothing" : card.mine.map(\.rawValue).joined(separator: ", ")) | missing: \(missing(card).map(\.rawValue).joined(separator: ", "))\n"
         }
         s += "\nLines:\n"
         for (i, clue) in clues.enumerated() { s += "\(i + 1). \(clue.line)\n" }
@@ -103,6 +130,9 @@ enum CardFill {
 
     struct Answer: Decodable, Equatable, Sendable {
         var card: Int
+        var list: CardList?
+        var kind: CardKind?
+        var title: String?
         var date: String?
         var date_source: Int?
         var time: String?
@@ -120,7 +150,7 @@ enum CardFill {
         return all.structured_output?.cards
     }
 
-    /// Fills the blanks that are still blank. An answer without a line behind it is left out.
+    /// Corrects what isn't set by hand, then fills the blanks. An answer without a line behind it is left out.
     static func apply(_ answer: Answer, to card: CardDraft, clues: [CardClue], now: Date, calendar: Calendar = .current) -> (CardDraft, [CardBlank]) {
         var new = card, filled: [CardBlank] = []
         func source(_ n: Int?) -> String? {
@@ -128,18 +158,33 @@ enum CardFill {
             if n == -1 { return answer.mail.map(oneLine).flatMap { $0.isEmpty ? nil : "the email \"\($0)\"" } }
             return n == 0 ? "your note" : (clues.indices.contains(n - 1) ? clues[n - 1].name : nil)
         }
-        if new.date == nil, let text = answer.date, let from = source(answer.date_source), let day = stamp("yyyy-MM-dd", calendar).date(from: text),
-           day >= calendar.startOfDay(for: now), day < now.addingTimeInterval(400 * 86400) {
-            new.date = calendar.startOfDay(for: day)
-            filled.append(CardBlank(field: .date, source: from))
+        func free(_ field: CardField) -> Bool { !card.mine.contains(field) }
+        if free(.list), let list = answer.list, list != card.list {
+            new.list = list
+            if let kind = answer.kind { new.kind = kind }
+            filled.append(CardBlank(field: .list, source: "your note", was: card.list.name))
         }
-        if !new.hasTime, let day = new.date, let text = answer.time, let from = source(answer.time_source) {
+        if free(.title), let title = answer.title.map(oneLine), !title.isEmpty, title.count <= 80, title != card.title {
+            new.title = title
+            filled.append(CardBlank(field: .title, source: "your note", was: card.title))
+        }
+        // Only the note's own words can change a date that is there already.
+        if card.date == nil || (free(.date) && answer.date_source == 0), let text = answer.date, let from = source(answer.date_source),
+           let day = stamp("yyyy-MM-dd", calendar).date(from: text), day >= calendar.startOfDay(for: now), day < now.addingTimeInterval(400 * 86400),
+           card.date.map({ !calendar.isDate($0, inSameDayAs: day) }) ?? true {
+            let old = card.date.map { stamp("MMM d", calendar).string(from: $0) }
+            let clock = card.date.map { calendar.dateComponents([.hour, .minute], from: $0) }
+            new.date = card.hasTime ? calendar.date(bySettingHour: clock?.hour ?? 0, minute: clock?.minute ?? 0, second: 0, of: day) : calendar.startOfDay(for: day)
+            filled.append(CardBlank(field: .date, source: from, was: old))
+        }
+        if !card.hasTime || (free(.date) && free(.time) && answer.time_source == 0), let day = new.date, let text = answer.time, let from = source(answer.time_source) {
             let parts = text.split(separator: ":").compactMap { Int($0) }
             if parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]),
-               let at = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) {
+               let at = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day), !card.hasTime || at != day {
+                let old = card.hasTime ? stamp("HH:mm", calendar).string(from: day) : nil
                 new.date = at
                 new.hasTime = true
-                filled.append(CardBlank(field: .time, source: from))
+                filled.append(CardBlank(field: .time, source: from, was: old))
             }
         }
         if (new.place ?? "").isEmpty, let text = answer.place.map(oneLine), !text.isEmpty, text.count <= 40, let from = source(answer.place_source) {
@@ -154,8 +199,14 @@ enum CardFill {
         return (new, filled)
     }
 
-    /// "date and room, from Thermo, Jan 12"
+    /// "AI added date and room from Thermo, Jan 12. Changed list (was OTHER)"
     static func summary(_ filled: [CardBlank]) -> String {
+        let changed = filled.filter { $0.was != nil }.map { "\($0.field.name) (was \($0.was ?? ""))" }.joined(separator: ", ")
+        let new = sources(filled.filter { $0.was == nil })
+        return [new.isEmpty ? "" : "AI added " + new, changed.isEmpty ? "" : "AI changed " + changed].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+
+    private static func sources(_ filled: [CardBlank]) -> String {
         var order: [String] = [], fields: [String: [String]] = [:]
         for one in filled {
             if fields[one.source] == nil { order.append(one.source) }
@@ -187,7 +238,7 @@ enum CardFill {
     }
 
     /// Nil when Claude can't be asked or doesn't answer in time. The question goes through a pipe, so other apps can't read it.
-    static func ask(_ question: String, program: String, mail: Bool = false, seconds: Double = 180) async -> [Answer]? {
+    static func ask(_ question: String, program: String, mail: Bool = false, seconds: Double = 120) async -> [Answer]? {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .utility).async {
                 let p = Process(), into = Pipe(), out = Pipe()

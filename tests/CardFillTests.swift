@@ -16,8 +16,8 @@ let bare = CardDraft(title: "Stats: Exam", list: .evaluations, kind: .exam, word
 
 print("The question")
 check(clues[0].line == "calendar | Tue 2027-01-12 | 09:30-12:20 | Stats | Local B-314", "an event is one line")
-let q = CardFill.question([bare], clues: clues, now: now, calendar: calendar)
-check(q.contains("note: exam stats prochain cours | missing: date, time, place") && q.contains("1. calendar | Tue"), "says what is missing")
+let q = CardFill.question([bare], note: "exam stats prochain cours", clues: clues, now: now, calendar: calendar)
+check(q.contains("words: exam stats prochain cours | set by hand: nothing | missing: date, time, place") && q.contains("1. calendar | Tue"), "says what is missing")
 check((try? JSONSerialization.jsonObject(with: Data(CardFill.schema.utf8))) != nil, "the schema is valid JSON")
 let plain = CardFill.arguments(mail: false), withMail = CardFill.arguments(mail: true)
 check(plain.contains("--strict-mcp-config") && !plain.contains("--allowedTools") && plain[plain.firstIndex(of: "--tools")! + 1] == "", "Claude gets no tools")
@@ -27,8 +27,8 @@ print("The answer")
 let full = CardFill.Answer(card: 1, date: "2027-01-12", date_source: 1, time: "09:30", time_source: 1, place: "Local B-314", place_source: 1)
 let (done, filled) = CardFill.apply(full, to: bare, clues: clues, now: now, calendar: calendar)
 check(done.date == at(12, 9, 30) && done.hasTime && done.place == "Local B-314", "fills the date, time and room")
-check(CardFill.summary(filled) == "date, time and room from Stats, Jan 12", "says where they came from")
-var mine = bare; mine.date = at(20, 14); mine.hasTime = true; mine.place = "Local A-1"
+check(CardFill.summary(filled) == "AI added date, time and room from Stats, Jan 12", "says where they came from")
+var mine = bare; mine.date = at(20, 14); mine.hasTime = true; mine.place = "Local A-1"; mine.mine = [.date]
 check(CardFill.apply(full, to: mine, clues: clues, now: now, calendar: calendar).0 == mine, "never changes what you wrote")
 var wrong = full; wrong.date_source = 9; wrong.time_source = nil; wrong.place_source = 40
 check(CardFill.apply(wrong, to: bare, clues: clues, now: now, calendar: calendar).0 == bare, "drops an answer with no real line behind it")
@@ -38,9 +38,22 @@ wrong = full; wrong.date = "2026-01-12"; wrong.time = "25:00"
 check(CardFill.apply(wrong, to: bare, clues: clues, now: now, calendar: calendar).0.date == nil, "drops a day that has passed")
 
 let mailed = CardFill.Answer(card: 1, place: "Local C-9", place_source: -1, mail: "Salle de l'intra")
-check(CardFill.summary(CardFill.apply(mailed, to: bare, clues: clues, now: now, calendar: calendar).1) == "room from the email \"Salle de l'intra\"", "names the email a room came from")
+check(CardFill.summary(CardFill.apply(mailed, to: bare, clues: clues, now: now, calendar: calendar).1) == "AI added room from the email \"Salle de l'intra\"", "names the email a room came from")
 var nameless = mailed; nameless.mail = nil
 check(CardFill.apply(nameless, to: bare, clues: clues, now: now, calendar: calendar).0.place == nil, "drops an email answer that names no email")
+
+print("Corrections")
+var off = CardDraft(title: "Stats prochain", list: .other, kind: .plain, date: at(12, 14), hasTime: true, words: "gros exam stats le 13")
+let fix = CardFill.Answer(card: 1, list: .evaluations, kind: .exam, title: "Stats: Exam", date: "2027-01-13", date_source: 0)
+let (better, why) = CardFill.apply(fix, to: off, clues: clues, now: now, calendar: calendar)
+check(better.list == .evaluations && better.kind == .exam && better.title == "Stats: Exam" && better.date == at(13, 14), "corrects the list, title and day, and keeps the time")
+check(CardFill.summary(why) == "AI changed list (was OTHER), title (was Stats prochain), date (was Jan 12)", "says what it changed")
+off.mine = [.list, .title, .date]
+check(CardFill.apply(fix, to: off, clues: clues, now: now, calendar: calendar).0 == off, "leaves alone what you set by hand")
+var other = fix; other.list = nil; other.title = nil; other.date_source = 1; off.mine = []
+check(CardFill.apply(other, to: off, clues: clues, now: now, calendar: calendar).0 == off, "only your own words can change a date you gave")
+let kept = WaitingNote(text: "a", cards: [ReadCard(card: better, filled: why, seen: true)], ready: true)
+check((try? JSONDecoder().decode(WaitingNote.self, from: JSONEncoder().encode(kept))) == kept, "a waiting note survives a restart")
 
 print("Asking")
 Task {

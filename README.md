@@ -75,7 +75,7 @@ those, download the latest version once by hand.
 | **Drop** | Send files to Windows PCs and Android phones with nothing to install on them. Veylit speaks Windows' built-in Nearby sharing and Android's built-in Quick Share. Drag files to the island, let go on **Drop**, then pick the PC, or choose **Android phone** and scan the code with its camera. Encrypted, straight over your network (or Bluetooth to a PC), with live speed and progress in the island. Also: download links with a QR code for any browser, and Bluetooth file transfer to paired PCs. [How it works](docs/VEYLIT-DROP.md). |
 | **Desktops** | Your desktops as a grid, with the windows on each and, if you like, a small picture. Click one to go there, or drag a window to the notch and hold it over a desktop to take it along. Off until you turn it on in Settings › Island. |
 | **Shelf** | Drop files on the island and pick them up anywhere. Preview, open, AirDrop. Originals never move. |
-| **Note to Trello** | ⌃⌥N opens a note in the island. Each thing you write becomes a Trello card in the right list, and Claude Code can fill in a missing date, time or room. Once a day the island shows the new cards beside what you wrote. Evaluations go in your calendar once you check them. |
+| **Note to Trello** | ⌃⌥N opens a note in the island. Each thing you write becomes a Trello card in the right list, and Claude Code can check each card first, and fill in a missing date, time or room. Once a day the island shows the new cards beside what you wrote. Evaluations go in your calendar once you check them. |
 | **Floating note** | Settings > Notes opens a small note over anything, full-screen apps too. Type or paste a picture. It can save to Apple Notes, and a side panel opens your existing notes. |
 | **HUDs** | Volume, brightness and charging appear in the island as they change. |
 
@@ -194,7 +194,7 @@ open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
 
 ## Privacy
 
-Veylit runs on your Mac. Your music, clipboard history, files and devices are never uploaded. Notes become cards on Trello. If you let Claude fill in what is missing, your note, your events, your Trello cards and the mail it opens are sent to Claude.
+Veylit runs on your Mac. Your music, clipboard history, files and devices are never uploaded. Notes become cards on Trello. If you let Claude check your cards, your note, your events, your Trello cards and the mail it opens are sent to Claude.
 
 Three things do go out:
 

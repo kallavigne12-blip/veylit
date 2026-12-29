@@ -36,6 +36,11 @@ enum CardKind: String, Codable, Sendable {
     }
 }
 
+enum CardField: String, Codable, Sendable {
+    case list, title, date, time, place
+    var name: String { self == .place ? "room" : rawValue }
+}
+
 struct CardDraft: Codable, Equatable, Sendable {
     var title: String
     var list: CardList
@@ -49,6 +54,8 @@ struct CardDraft: Codable, Equatable, Sendable {
     var place: String?
     /// The part of the note it came from, to check it against.
     var words = ""
+    /// What you set by hand. The AI leaves these alone.
+    var mine: [CardField] = []
 
     /// An evaluation can't go without its date.
     var needsDate: Bool { list == .evaluations && date == nil }

@@ -154,6 +154,8 @@ final class TrelloNoteModel {
     var text = "" { didSet { if text != oldValue { reread() } } }
     private(set) var drafts: [CardDraft] = []
     private(set) var phase = Phase.writing
+    /// Notes the AI is checking, or that Trello couldn't take yet.
+    private(set) var waiting: [WaitingNote] = []
     /// True when the check was confirmed with a date missing, so the card asks for it.
     private(set) var asksForDate = false
     /// Cards nobody has checked yet, as they are in Trello.
@@ -177,12 +179,15 @@ final class TrelloNoteModel {
     @ObservationIgnored private var sentCount = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var following = false
+    @ObservationIgnored private var working = false
 
     var connected: Bool { board != nil }
     var canSend: Bool { connected && !drafts.isEmpty && phase != .sending }
     /// A check was asked for, and not done or put off yet.
     private(set) var asked = P.bool("noteCheckWaits", false) { didSet { P.set(asked, "noteCheckWaits") } }
     var checkWaits: Bool { asked && !added.isEmpty && connected }
+    /// How many cards the AI is looking at now.
+    var reading: Int { waiting.first.map { $0.ready ? 0 : $0.cards.count } ?? 0 }
     var canUndo: Bool { if case .sent = phase { return lastSent != nil } else { return false } }
 
     /// Subjects seen before, so a course name alone counts as school.
@@ -195,12 +200,14 @@ final class TrelloNoteModel {
         if let data = P.defaults.data(forKey: "trelloBoard") { board = try? JSONDecoder().decode(TrelloBoard.self, from: data) }
         if let data = try? Data(contentsOf: Self.file) { links = (try? JSONDecoder().decode([CardEvent].self, from: data)) ?? [] }
         if let data = try? Data(contentsOf: Self.addedFile) { added = (try? JSONDecoder().decode([AddedCard].self, from: data)) ?? [] }
+        if let data = try? Data(contentsOf: Self.waitingFile) { waiting = (try? JSONDecoder().decode([WaitingNote].self, from: data)) ?? [] }
         text = P.defaults.string(forKey: "noteText") ?? ""
-        let t = Timer(timeInterval: 300, repeats: true) { _ in MainActor.assumeIsolated { TrelloNoteModel.shared.follow(); TrelloNoteModel.shared.fillBlanks(); TrelloNoteModel.shared.askForCheck() } }
+        let t = Timer(timeInterval: 300, repeats: true) { _ in MainActor.assumeIsolated { TrelloNoteModel.shared.follow(); TrelloNoteModel.shared.work(); TrelloNoteModel.shared.askForCheck() } }
         t.tolerance = 60
         RunLoop.main.add(t, forMode: .common)
         timer = t
         follow()
+        work()
     }
 
     func lookAtCalendar() { calendarName = CardCalendar.target?.title }
@@ -218,10 +225,10 @@ final class TrelloNoteModel {
         for (i, draft) in found.enumerated() {
             var d = draft
             if let c = changes[i] {
-                if let title = c.title { d.title = title }
-                if let list = c.list { d.list = list }
-                if let date = c.date { d.date = date; d.hasTime = c.hasTime }
-                if let place = c.place { d.place = place }
+                if let title = c.title { d.title = title; d.mine.append(.title) }
+                if let list = c.list { d.list = list; d.mine.append(.list) }
+                if let date = c.date { d.date = date; d.hasTime = c.hasTime; d.mine.append(.date) }
+                if let place = c.place { d.place = place; d.mine.append(.place) }
             }
             new.append(d)
         }
@@ -240,6 +247,7 @@ final class TrelloNoteModel {
         if new.place != old.place { c.place = new.place }
         changes[i] = c
         drafts[i] = new
+        drafts[i].mine = [c.title == nil ? nil : .title, c.list == nil ? nil : .list, c.date == nil ? nil : .date, c.place == nil ? nil : .place].compactMap { $0 }
     }
 
     // MARK: sending
@@ -249,41 +257,78 @@ final class TrelloNoteModel {
         return keys.map { TrelloClient(keys: $0) }
     }
 
+    /// The note clears at once. Its cards wait for the AI, then go to Trello by themselves.
     func send() {
-        guard canSend, let board else { return }
+        guard canSend else { return }
         let wanted = drafts.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !wanted.isEmpty else { return }
-        guard let client = client() else { phase = .failed(TrelloProblem.refused.text); return }
-        let note = text
-        phase = .sending
-        Task { await self.make(wanted, from: note, on: board, with: client) }
+        setWaiting(waiting + [WaitingNote(text: text, cards: wanted.map { ReadCard(card: $0) })])
+        changes = [:]
+        text = ""
+        haptic(.levelChange)
+        work()
     }
 
-    private func make(_ wanted: [CardDraft], from note: String, on board: TrelloBoard, with client: TrelloClient) async {
-        var made: [(card: TrelloClient.Card, draft: CardDraft)] = []
+    private static var waitingFile: URL { P.support("Trello").appendingPathComponent("waiting.json") }
+
+    private func setWaiting(_ new: [WaitingNote]) {
+        withAnimation(Motion.pick(Motion.morph)) { waiting = new }
+        try? FileManager.default.createDirectory(at: Self.waitingFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(new).write(to: Self.waitingFile, options: .atomic)
+    }
+
+    /// Gives you back the last note, before its cards are made.
+    func takeBack() {
+        guard phase != .sending, let last = waiting.last else { return }
+        setWaiting(waiting.filter { $0.id != last.id })
+        text = text.isEmpty ? last.text : last.text + "\n" + text
+    }
+
+    /// Takes the oldest note that waits: the AI first, then Trello. What fails is tried again by the timer.
+    func work() {
+        guard !working, let note = waiting.first, let board else { return }
+        guard let client = client() else { phase = .failed(TrelloProblem.refused.text); return }
+        working = true
+        Task {
+            let ready = note.ready ? note : await read(note, on: board, with: client)
+            // You can take the note back while the AI reads it.
+            guard waiting.contains(where: { $0.id == note.id }) else { working = false; return work() }
+            setWaiting(waiting.map { $0.id == ready.id ? ready : $0 })
+            while phase == .sending { try? await Task.sleep(for: .milliseconds(300)) }
+            guard waiting.contains(where: { $0.id == note.id }) else { working = false; return work() }
+            phase = .sending
+            let made = await make(ready, on: board, with: client)
+            working = false
+            if made { work() }
+        }
+    }
+
+    /// True when the note is done with.
+    private func make(_ note: WaitingNote, on board: TrelloBoard, with client: TrelloClient) async -> Bool {
+        var made: [(card: TrelloClient.Card, read: ReadCard)] = []
         do {
-            for draft in wanted {
-                let card = try await client.create(draft, on: board)
-                made.append((card: card, draft: draft))
+            for one in note.cards {
+                let card = try await client.create(one.card, on: board)
+                made.append((card: card, read: one))
             }
         } catch {
             // All or nothing: a second try mustn't make the first cards twice.
             var stuck = 0
             for one in made { do { try await client.delete(one.card.id) } catch { stuck += 1 } }
             let why = (error as? TrelloProblem)?.text ?? "Trello sent an answer that can't be read."
-            phase = .failed(stuck == 0 ? why : why + " Check Trello: \(stuck) of the cards may be there already.")
-            return
+            guard stuck > 0 else { phase = .failed(why + " Your note is kept and will be sent again."); return false }
+            setWaiting(waiting.filter { $0.id != note.id })
+            text = text.isEmpty ? note.text : note.text + "\n" + text
+            phase = .failed(why + " Check Trello: \(stuck) of the cards may be there already.")
+            return true
         }
 
-        learn(from: wanted)
-        setAdded(added + made.map { AddedCard(id: $0.card.id, url: $0.card.url, added: Date(), card: $0.draft) })
-
-        lastSent = (text: note, cards: made.map { $0.card.id })
-        changes = [:]
-        // Keep anything typed while the cards were on their way.
-        if text == note { text = "" } else if text.hasPrefix(note) { text = String(text.dropFirst(note.count)) }
-        say(CardEvent.summary(wanted))
-        fillBlanks()
+        setWaiting(waiting.filter { $0.id != note.id })
+        learn(from: note.cards.map(\.card))
+        setAdded(added + made.map { AddedCard(id: $0.card.id, url: $0.card.url, added: Date(), card: $0.read.card, filled: $0.read.filled, seen: $0.read.seen) })
+        lastSent = (text: note.text, cards: made.map { $0.card.id })
+        say(CardEvent.summary(note.cards.map(\.card)))
+        return true
     }
 
     /// Shows what was done for a few seconds. Undo goes away with it.
@@ -333,41 +378,22 @@ final class TrelloNoteModel {
 
     /// What Settings says about it.
     static var program: String? { CardFill.program() }
-    @ObservationIgnored private var filling = false
 
-    /// Asks Claude for what the notes left out. The cards are in Trello already, so nothing waits for this.
-    func fillBlanks() {
-        guard P.bool("noteFill", true), !filling, let board, let program = Self.program else { return }
-        let waiting = added.filter { !$0.fillDone && $0.tries < 3 && !CardFill.missing($0.card).isEmpty }.prefix(10).map { $0 }
-        guard !waiting.isEmpty, let client = client() else { return }
-        filling = true
-        let ids = Set(waiting.map(\.id))
-        Task {
-            defer { filling = false }
-            guard let cards = try? await client.cards(on: board.id) else { return }
-            setAdded(added.map { var one = $0; if ids.contains(one.id) { one.tries += 1 }; return one })
-            let clues = CardCalendar.clues() + cards.filter { !ids.contains($0.id) }.suffix(100).map { CardClue.card($0) }
-            guard let answers = await CardFill.ask(CardFill.question(waiting.map(\.card), clues: clues, now: Date()), program: program, mail: P.bool("noteFillMail", true)) else { return }
-            // It took a while: start from what the cards say now.
-            guard phase != .sending, let fresh = try? await client.cards(on: board.id), phase != .sending else { return }
-            let now = CardCheck.refreshed(added, fresh, on: board)
-            for (i, asked) in waiting.enumerated() {
-                guard var one = now.first(where: { $0.id == asked.id }) else { continue }
-                let old = one.card
-                if let answer = answers.first(where: { $0.card == i + 1 }) {
-                    let (new, filled) = CardFill.apply(answer, to: old, clues: clues, now: Date())
-                    if !filled.isEmpty {
-                        guard (try? await client.update(one.id, from: old, to: new, more: one.more, on: board)) != nil else { continue }
-                        one.card = new
-                        one.filled = filled
-                        // Corrections in progress win over the AI.
-                        if let mine = fixed[one.id] { fixed[one.id] = CardFill.apply(answer, to: mine, clues: clues, now: Date()).0 }
-                    }
-                }
-                one.fillDone = true
-                setAdded(added.map { $0.id == one.id ? one : $0 })
-            }
+    /// Lets Claude check the cards. Without an answer they go to Trello as they are, and the evening check says so.
+    private func read(_ note: WaitingNote, on board: TrelloBoard, with client: TrelloClient) async -> WaitingNote {
+        var new = note
+        new.ready = true
+        guard P.bool("noteFill", true), let program = Self.program else { return new }
+        let cards = (try? await client.cards(on: board.id)) ?? []
+        let clues = CardCalendar.clues() + cards.suffix(100).map { CardClue.card($0) }
+        let question = CardFill.question(note.cards.map(\.card), note: note.text, clues: clues, now: Date())
+        guard let answers = await CardFill.ask(question, program: program, mail: P.bool("noteFillMail", true)) else { return new }
+        for i in new.cards.indices {
+            guard let answer = answers.first(where: { $0.card == i + 1 }) else { continue }
+            let (card, filled) = CardFill.apply(answer, to: new.cards[i].card, clues: clues, now: Date())
+            new.cards[i] = ReadCard(card: card, filled: filled, seen: true)
         }
+        return new
     }
 
     // MARK: the evening check

@@ -210,9 +210,11 @@ private struct CheckRow: View {
             HStack(spacing: Space.s) {
                 Text("You wrote: \(one.card.words)").font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).truncationMode(.tail).help(one.card.words)
                 if !one.filled.isEmpty {
-                    let added = "AI added: " + CardFill.summary(one.filled)
+                    let added = CardFill.summary(one.filled)
                     Label(added, systemImage: "sparkles").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.focus)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(added)
+                } else if !one.seen, P.bool("noteFill", true) {
+                    Text("AI didn't check this one").font(.system(size: 11.5)).foregroundStyle(Ink.alarm).lineLimit(1).fixedSize()
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "mappin").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.quaternary)
@@ -243,13 +245,14 @@ private struct NoteFoot: View {
             NoteStatus(quiet: hint(note))
             Spacer(minLength: 0)
             if note.canUndo { Button("Undo") { note.undo() }.buttonStyle(ChipButtonStyle()) }
+            else if !note.waiting.isEmpty { Button("Undo") { note.takeBack() }.buttonStyle(ChipButtonStyle()).help("Get the note back").disabled(note.phase == .sending) }
             else if note.connected, note.drafts.isEmpty, !note.added.isEmpty {
                 Button("Check \(note.added.count)") { withAnimation(Motion.pick(Motion.morph)) { note.checking = true } }
                     .buttonStyle(ChipButtonStyle(tinted: Ink.focus)).help(CardCheck.title(note.added.count))
             }
             if !note.connected {
                 Button("Connect Trello…") { AppDelegate.shared?.openSettings(pane: .notes) }.buttonStyle(ChipButtonStyle(tinted: Ink.focus))
-            } else if !note.canUndo || !note.drafts.isEmpty {
+            } else if (!note.canUndo && note.waiting.isEmpty) || !note.drafts.isEmpty {
                 Button(note.drafts.count > 1 ? "Create \(note.drafts.count) cards  ⌘↩" : "Create card  ⌘↩") { note.send() }
                     .buttonStyle(ChipButtonStyle(prominent: note.canSend, tint: Ink.focus))
                     .keyboardShortcut(.return, modifiers: .command)
@@ -286,7 +289,12 @@ private struct NoteStatus: View {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.focus)
             line(text, Ink.primary)
         case .failed(let text): line(text, Ink.alarm)
-        case .writing: line(quiet, Ink.tertiary)
+        case .writing:
+            let reading = TrelloNoteModel.shared.reading
+            if reading > 0 {
+                ProgressView().controlSize(.small)
+                line(reading == 1 ? "Claude is checking your card, then it goes to Trello…" : "Claude is checking \(reading) cards, then they go to Trello…", Ink.secondary)
+            } else { line(quiet, Ink.tertiary) }
         }
     }
 
@@ -360,7 +368,7 @@ struct TrelloSettings: View {
         .onAppear { note.lookAtCalendar() }
 
         Section {
-            Toggle("Let Claude fill in what's missing", isOn: $fill)
+            Toggle("Let Claude check cards before Trello", isOn: $fill)
             if fill {
                 Toggle("Look in Gmail too", isOn: $mail)
                 LabeledContent("Claude Code") {
@@ -369,7 +377,7 @@ struct TrelloSettings: View {
                 }
             }
         } footer: {
-            Text("After a card is made, Claude looks for a missing date, time or room in your next eight weeks of events, your Trello cards and your mail. It never changes what you wrote. It uses your Claude plan through Claude Code, so your note, those events, those cards and the mail it opens are sent to Claude. In Gmail it can only search and read, through the Gmail connector of your Claude account.")
+            Text("Before a card goes to Trello, Claude corrects a wrong list, title or date, and looks for a missing date, time or room in your next eight weeks of events, your Trello cards and your mail. It never changes what you set by hand. If it doesn't answer within two minutes, the card goes to Trello as it is. It uses your Claude plan through Claude Code, so your note, those events, those cards and the mail it opens are sent to Claude. In Gmail it can only search and read, through the Gmail connector of your Claude account.")
                 .font(.caption).foregroundStyle(.secondary)
         }
 

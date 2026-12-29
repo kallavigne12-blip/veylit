@@ -15,11 +15,10 @@ struct AddedCard: Codable, Equatable, Identifiable, Sendable {
     var elsewhere = false
     /// What Trello's description says under the room.
     var more = ""
-    /// What the AI added, and where it found it.
+    /// What the AI added or changed, and where it found it.
     var filled: [CardBlank] = []
-    /// How often the AI was asked. It stops at three.
-    var tries = 0
-    var fillDone = false
+    /// False when the AI didn't look at it.
+    var seen = false
 }
 
 enum CardCheck {
