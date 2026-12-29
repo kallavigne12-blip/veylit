@@ -55,23 +55,5 @@
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Veylit Drop finds PCs and phones on your network and sends files straight to them. Nothing goes through the internet.</string>
-	<key>NSServices</key>
-	<array>
-		<dict>
-			<key>NSMenuItem</key>
-			<dict>
-				<key>default</key>
-				<string>Send with Veylit Drop</string>
-			</dict>
-			<key>NSMessage</key>
-			<string>dropFiles</string>
-			<key>NSRequiredContext</key>
-			<dict/>
-			<key>NSSendFileTypes</key>
-			<array>
-				<string>public.item</string>
-			</array>
-		</dict>
-	</array>
 </dict>
 </plist>

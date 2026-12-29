@@ -17,6 +17,9 @@ enum Fork {
     static let showsHelp = false
     /// The cog in the island. Off here: the menu bar icon has Settings, and so does opening the app again.
     static let showsCog = false
+    /// Drop, which sends files to Windows PCs and Android phones. Off here: files dragged to the notch go to the Shelf.
+    /// Its entry in Finder's Services menu is out of Info.plist too.
+    static let showsDrop = false
 
     static let originalName = "Veylit"
     static let originalSource = URL(string: "https://github.com/code-savan/veylit")!

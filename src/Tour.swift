@@ -78,7 +78,7 @@ struct TourStep {
                  detail: "It plays in the notch when nothing's happening, and strolls past while your music plays. Change your mind any time in Settings.",
                  extra: .pet),
     ]
-    @MainActor static var shown: [TourStep] { all.filter { $0.scene != .desktops || Fork.showsDesktops } }
+    @MainActor static var shown: [TourStep] { all.filter { ($0.scene != .desktops || Fork.showsDesktops) && ($0.scene != .send || Fork.showsDrop) } }
 }
 
 private struct TourView: View {

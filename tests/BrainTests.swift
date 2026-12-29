@@ -50,6 +50,7 @@ func runTests() throws {
     check(!IslandTab.bar.contains(.note) && island.relevantTab != .note, "the note opens from its shortcut only")
     island.tab = .media
     check(!Help.announce(), "no card of shortcuts after an update")
+    check(!P.drop && !IslandTab.bar.contains(.drop) && IslandTab.bar.contains(.shelf), "no Drop, and the Shelf stays")
     print("PASS: helper file, free time, and deadlines")
     exit(0)
 }

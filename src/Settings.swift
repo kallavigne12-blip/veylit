@@ -62,7 +62,7 @@ struct SettingsRoot: View {
         NavigationSplitView {
             List(selection: $pane) {
                 Section { ForEach([SettingsPane.general, .island]) { row($0) } }
-                Section { ForEach([SettingsPane.media, .today, .devices, .drop, .clipboard, .notes]) { row($0) } }
+                Section { ForEach([SettingsPane.media, .today, .devices, .drop, .clipboard, .notes].filter { $0 != .drop || Fork.showsDrop }) { row($0) } }
                 Section { ForEach([SettingsPane.privacy, .lockScreen, .about]) { row($0) } }
             }
             .listStyle(.sidebar)

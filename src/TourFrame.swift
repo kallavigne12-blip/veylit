@@ -121,7 +121,7 @@ struct TourFrame: View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 HStack(spacing: 1) {
-                    ForEach(Self.tabs.indices.filter { $0 != 3 || Fork.showsDesktops }, id: \.self) { i in   // 3 is Desktops
+                    ForEach(Self.tabs.indices.filter { ($0 != 3 || Fork.showsDesktops) && ($0 != 5 || Fork.showsDrop) }, id: \.self) { i in   // 3 is Desktops, 5 is Drop
                         HStack(spacing: 4) {
                             Image(systemName: Self.tabs[i].symbol).font(.system(size: 8.5, weight: .semibold))
                             if i == tab { Text(Self.tabs[i].name).font(.system(size: 9, weight: .semibold)).fixedSize() }
