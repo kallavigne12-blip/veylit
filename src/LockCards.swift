@@ -18,7 +18,7 @@ final class LockStatusPanel: NSPanel {
 @MainActor @Observable
 final class LockCards {
     static let shared = LockCards()
-    var status = "Shows your music on the lock screen."
+    var status = "Shows the sky, your widgets and your music on the lock screen."
 
     static var isLocked: Bool {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
@@ -72,6 +72,8 @@ final class LockCards {
 
     /// Shows the card on the desktop for eight seconds so people can see it.
     func preview() {
+        if P.lockSky { LockSky.shared.preview() }
+        guard hasContent || !P.lockSky else { return }
         Ticker.shared.acquire("preview")
         previewPanel?.orderOut(nil)
         previewPanel = makePanel(interactive: true)
@@ -103,13 +105,14 @@ final class LockCards {
 
     func reconcile() {
         let locked = Self.isLocked
-        if locked { previewPanel?.orderOut(nil); previewPanel = nil }
-        guard P.lockCard, locked, hasContent else {
-            if shown { panel?.orderOut(nil); backend?.hide(); shown = false; Ticker.shared.release("lock") }
-            if !P.lockCard { failed = false; setStatus("Off") }
+        if locked { previewPanel?.orderOut(nil); previewPanel = nil; LockSky.shared.endPreview() }
+        if !P.lockCard { failed = false; setStatus("Off") }
+        reconcileSky(locked)
+        guard P.lockCard, locked, hasContent, !failed else {
+            if shown { panel?.orderOut(nil); shown = false; Ticker.shared.release("lock") }
+            if !LockSky.shared.shown { backend?.hide() }
             return
         }
-        guard !failed else { return }
         if backend == nil { backend = LockSpace() }
         if panel == nil { panel = makePanel(interactive: true) }
         guard let panel else { return }
@@ -121,13 +124,29 @@ final class LockCards {
         backend?.show(panel)
         panel.orderFrontRegardless()
         guard let backend, backend.holds(panel) else {
-            backend?.hide(); panel.orderOut(nil); failed = true
+            backend?.hide(); panel.orderOut(nil); LockSky.shared.hide(); failed = true
             setStatus("This macOS version doesn't allow it. Everything else still works.")
             return
         }
         shown = true
         Ticker.shared.acquire("lock")
         setStatus("On. It appears when your Mac is locked.")
+    }
+
+    /// The sky goes up first, so the music card is drawn over it.
+    private func reconcileSky(_ locked: Bool) {
+        let sky = LockSky.shared
+        if locked { sky.began() } else { sky.ended() }
+        guard P.lockCard, P.lockSky, locked, !failed else { return sky.hide() }
+        guard !sky.shown else { return }
+        if backend == nil { backend = LockSpace() }
+        guard let backend, let panel = sky.show(in: backend) else {
+            failed = true
+            return setStatus("This macOS version doesn't allow it. Everything else still works.")
+        }
+        setStatus("On. It appears when your Mac is locked.")
+        // A card that was already up belongs in front.
+        if shown { self.panel?.order(.above, relativeTo: panel.windowNumber) }
     }
 
     private func setStatus(_ s: String) { if status != s { status = s } }

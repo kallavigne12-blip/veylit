@@ -632,9 +632,20 @@ private struct LockToggle: View {
 private struct LockPane: View {
     @AppStorage("lockCards") private var enabled = true
     @AppStorage("lockTitles") private var titles = true
+    @AppStorage("lockSky") private var sky = true
+    @State private var city = LockSky.city.name
     var body: some View {
         Form {
-            Section { PaneHeader(pane: .lockScreen, detail: "See what's playing and control it without unlocking. When nothing is playing, you'll see your focus timer or alarm.") }
+            Section { PaneHeader(pane: .lockScreen, detail: "See the sky, the news and what's next on your locked Mac, and control your music without unlocking.") }
+            Section {
+                Toggle("Show the live sky and widgets", isOn: $sky).disabled(!enabled).onChange(of: sky) { _, _ in LockCards.shared.reconcile() }
+                TextField("City", text: $city).disabled(!enabled || !sky)
+                    .onSubmit { Task { await LockSky.shared.setCity(city); city = LockSky.city.name } }
+                if let note = LockSky.shared.cityNote { Text(note).font(.caption).foregroundStyle(.secondary) }
+            } footer: {
+                Text("Press Return after typing a city. Your calendar only shows as Class or Busy, and Privacy Mode hides it. The weather comes from Open-Meteo, and the headlines from BBC World and CBC.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section {
                 Toggle("Show Veylit on the lock screen", isOn: $enabled).onChange(of: enabled) { _, _ in LockCards.shared.reconcile() }
                 Toggle("Show song titles", isOn: $titles).disabled(!enabled)

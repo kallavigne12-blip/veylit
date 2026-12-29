@@ -69,6 +69,28 @@ func draw() {
     TrelloNoteModel.shared.pretend(board, [exam("1", "Stats: Exam (30%)", 8), exam("2", "Thermo: Quiz", 12)])
     island.tab = .note
     shot("note", TrelloNoteCard())
+
+    // The locked screen, at the size of a 13-inch MacBook Air.
+    var toronto = Calendar(identifier: .gregorian); toronto.timeZone = TimeZone(identifier: "America/Toronto")!
+    for (name, hour, code, cover) in [("lock-morning", 9, 1, 0.3), ("lock-sunset", 16, 2, 0.4), ("lock-night-snow", 22, 71, 0.9)] {
+        let at = toronto.date(from: DateComponents(year: 2027, month: 1, day: 12, hour: hour, minute: 42))!
+        BrainModel.shared.pretend([.init(id: "1", title: "ABC1234 - Made-up course", start: at.addingTimeInterval(2520), end: at.addingTimeInterval(9720), place: "B-204"),
+                                   .init(id: "2", title: "Dentist", start: at.addingTimeInterval(12000), end: at.addingTimeInterval(15000)),
+                                   .init(id: "3", title: "ABC4321", start: at.addingTimeInterval(80000), end: at.addingTimeInterval(90000))], [], [])
+        LockSky.shared.pretend(at, weather: LockWeather(degrees: -3, code: code, cover: cover, read: Date()),
+                               world: [Headline(title: "Trade talks enter a second day", date: at.addingTimeInterval(-1200)), Headline(title: "A made-up headline that is long enough to need two whole lines", date: at.addingTimeInterval(-4000))],
+                               news: [Headline(title: "City opens its new waterfront tram line", date: at.addingTimeInterval(-2100)), Headline(title: "Researchers map a deep ocean trench", date: at.addingTimeInterval(-7300))],
+                               away: AwayLine(since: at.addingTimeInterval(-2520), battery: 84, downloads: 1), battery: 81)
+        let size = NSSize(width: 1470, height: 956), host = NSHostingView(rootView: LockSkyView())
+        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { print("FAIL: \(name)"); continue }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+        print("\(name): \(Int(host.bounds.width)) x \(Int(host.bounds.height))")
+    }
     try? FileManager.default.removeItem(at: P.supportRoot!)
     print("Pictures are in \(folder.path)")
     exit(0)

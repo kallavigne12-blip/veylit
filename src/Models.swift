@@ -24,6 +24,7 @@ enum P {
     static var launchAtLogin: Bool { bool("launchAtLogin", false) }
     static var lockCard: Bool { bool("lockCards", true) }
     static var lockTitles: Bool { bool("lockTitles", true) }
+    static var lockSky: Bool { bool("lockSky", true) }
     static var haptics: Bool { bool("haptics", true) }
     static var alwaysVisible: Bool { bool("alwaysVisible", false) }
     static var preferredDisplay: String { defaults.string(forKey: "preferredDisplay") ?? "automatic" }
