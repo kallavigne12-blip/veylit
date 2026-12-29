@@ -145,7 +145,7 @@ final class TrelloNoteModel {
     var canSend: Bool { connected && !drafts.isEmpty && phase != .sending }
     var canUndo: Bool { if case .sent = phase { return lastSent != nil } else { return false } }
 
-    /// Subjects seen before, so "devoir reing" counts as school.
+    /// Subjects seen before, so a course name alone counts as school.
     var courses: [String] {
         get { (P.defaults.stringArray(forKey: "noteCourses") ?? []) }
         set { P.set(newValue, "noteCourses"); reread() }
