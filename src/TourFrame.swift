@@ -76,9 +76,9 @@ struct TourFrame: View {
 
     var menuBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "apple.logo"); Text("Finder").fontWeight(.bold); Text("File"); Text("Edit"); Text("View")
+            Image(systemName: "apple.logo"); Text("Finder").fontWeight(.bold)
             Spacer()
-            Image(systemName: "wifi"); Text("9:41")
+            Image(systemName: "wifi"); Text(scene == .today ? "10:55" : scene == .lock ? "4:21" : "9:41")
         }
         .font(.system(size: 9)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 12)
         .frame(width: Self.screen.width, height: 19).background(.black.opacity(0.16)).position(x: 256, y: 9.5)
@@ -295,7 +295,7 @@ struct TourFrame: View {
 
     @ViewBuilder var music: some View {
         let next = t > 4.2, open = seen(1.6, 6.45, fade: 0.14)
-        let at = path(CGPoint(x: 352, y: 176), [(0.4, 1.45, CGPoint(x: 262, y: 10)), (3.1, 3.9, CGPoint(x: 289, y: 100)), (5.7, 6.6, CGPoint(x: 372, y: 190))])
+        let at = path(CGPoint(x: 352, y: 176), [(0.4, 1.45, CGPoint(x: 300, y: 10)), (3.1, 3.9, CGPoint(x: 289, y: 100)), (5.7, 6.6, CGPoint(x: 372, y: 190))])
         let w = value([(0, 156), (1.45, Self.wide), (6.4, 156)]), h = value([(0, 20), (1.45, 124), (6.4, 20)])
         island(w, h) {
             HStack { art(next).frame(width: 13, height: 13); Spacer(); bars }.padding(.horizontal, 11).frame(width: 156, height: 20).opacity(1 - open)
@@ -338,7 +338,7 @@ struct TourFrame: View {
     }
 
     @ViewBuilder var shelf: some View {
-        let at = path(CGPoint(x: 170, y: 214), carry(to: CGPoint(x: 222, y: 90)) + [(4.0, 4.6, CGPoint(x: 330, y: 196)), (5.9, 6.6, CGPoint(x: 262, y: 10)), (6.8, 7.3, CGPoint(x: 128, y: 62)), (7.6, 8.6, CGPoint(x: 372, y: 190))])
+        let at = path(CGPoint(x: 170, y: 214), carry(to: CGPoint(x: 222, y: 90)) + [(4.0, 4.6, CGPoint(x: 330, y: 196)), (5.9, 6.6, CGPoint(x: 300, y: 10)), (6.8, 7.3, CGPoint(x: 122, y: 48)), (7.6, 8.6, CGPoint(x: 372, y: 190))])
         let w = value([(0, Self.closed), (2.0, Self.wide), (4.4, 150), (6.55, Self.wide), (8.3, Self.closed)])
         let h = value([(0, 20), (2.0, 118), (3.4, 122), (4.4, 20), (6.55, 122), (8.3, 20)])
         finder(held: t > 1.0).position(x: 124, y: 166).opacity(1 - go(4.7, 0.35))
@@ -370,7 +370,7 @@ struct TourFrame: View {
     }
 
     @ViewBuilder var send: some View {
-        let pc = CGPoint(x: 128, y: 98), at = path(CGPoint(x: 170, y: 214), carry(to: CGPoint(x: 394, y: 90)) + [(3.9, 4.6, pc), (5.2, 5.9, CGPoint(x: 250, y: 200)), (8.4, 8.9, CGPoint(x: 262, y: 10)), (9.1, 9.5, CGPoint(x: 198, y: 98)), (9.9, 10.4, CGPoint(x: 330, y: 206))])
+        let pc = CGPoint(x: 128, y: 98), at = path(CGPoint(x: 170, y: 214), carry(to: CGPoint(x: 394, y: 90)) + [(3.9, 4.6, pc), (5.2, 5.9, CGPoint(x: 250, y: 200)), (8.4, 8.9, CGPoint(x: 300, y: 10)), (9.1, 9.5, CGPoint(x: 198, y: 98)), (9.9, 10.4, CGPoint(x: 330, y: 206))])
         let done = min(1, max(0, (t - 6.6) / 1.2))
         let w = value([(0, Self.closed), (2.0, Self.wide), (5.6, 160), (8.8, Self.wide), (12.2, Self.closed)])
         let h = value([(0, 20), (2.0, 118), (3.4, 136), (5.6, 20), (8.8, 136), (12.2, 20)])
@@ -500,7 +500,7 @@ struct TourFrame: View {
     }
     @ViewBuilder var undo: some View {
         let gone = t > 1.35 && t < 2.85, back = pop(2.85)
-        let at = path(CGPoint(x: 420, y: 200), [(4.5, 5.3, CGPoint(x: 262, y: 10)), (7.6, 8.3, CGPoint(x: 420, y: 200))])
+        let at = path(CGPoint(x: 420, y: 200), [(4.5, 5.3, CGPoint(x: 300, y: 10)), (7.6, 8.3, CGPoint(x: 420, y: 200))])
         window("Photos", 236, 140) {
             VStack(spacing: 5) { ForEach(0..<2) { j in HStack(spacing: 5) { ForEach(0..<3) { i in photo(3, UnitPoint(x: CGFloat(i) / 2, y: CGFloat(j)), zoom: i == j ? 1.5 : 2.4) } } } }.padding(8)
         }
@@ -525,7 +525,7 @@ struct TourFrame: View {
     }
 
     @ViewBuilder var focus: some View {
-        let at = path(CGPoint(x: 360, y: 190), [(0.3, 1.05, CGPoint(x: 262, y: 10)), (1.7, 2.3, CGPoint(x: 398, y: 78)), (3.0, 3.8, CGPoint(x: 330, y: 200))]), left = 1500 - max(0, Int(t - 2.8))
+        let at = path(CGPoint(x: 360, y: 190), [(0.3, 1.05, CGPoint(x: 300, y: 10)), (1.7, 2.3, CGPoint(x: 398, y: 78)), (3.0, 3.8, CGPoint(x: 330, y: 200))]), left = 1500 - max(0, Int(t - 2.8))
         window("Chapter one", 300, 176) { VStack(alignment: .leading, spacing: 9) { Text("Chapter one").font(.system(size: 13, weight: .bold)); lines([250, 262, 240, 256, 190, 248, 262, 120]) }.padding(14) }.position(x: 256, y: 134)
         island(value([(0, Self.closed), (1.0, Self.wide), (2.85, 172)]), value([(0, 20), (1.0, 104), (2.85, 20)])) {
             card(2) {
@@ -574,7 +574,7 @@ struct TourFrame: View {
     }
 
     @ViewBuilder var devices: some View {
-        let at = path(CGPoint(x: 360, y: 190), [(0.2, 0.95, CGPoint(x: 262, y: 10)), (1.4, 2.0, CGPoint(x: 328, y: 13)), (4.9, 5.7, CGPoint(x: 400, y: 200))])
+        let at = path(CGPoint(x: 360, y: 190), [(0.2, 0.95, CGPoint(x: 300, y: 10)), (1.4, 2.0, CGPoint(x: 377, y: 14)), (4.9, 5.7, CGPoint(x: 400, y: 200))])
         island(value([(0, Self.closed), (0.9, Self.wide), (5.5, Self.closed)]), value([(0, 20), (0.9, 104), (2.3, 126), (5.5, 20)])) {
             card(t < 2.3 ? 1 : -1, battery: t > 2.2) {
                 if t < 2.3 { well { Image(systemName: "calendar").font(.system(size: 11)); Text("Nothing left today").font(.system(size: 10.5, weight: .medium)); Spacer() } }
@@ -616,7 +616,7 @@ struct TourFrame: View {
     }
 
     @ViewBuilder var login: some View {
-        let at = path(CGPoint(x: 360, y: 190), [(3.0, 3.8, CGPoint(x: 262, y: 10))])
+        let at = path(CGPoint(x: 360, y: 190), [(3.0, 3.8, CGPoint(x: 300, y: 10))])
         island(value([(0, Self.closed), (2.2, 156), (3.75, Self.wide)]), value([(0, 20), (3.75, 104)])) {
             slim("calendar", "25m", .purple.mix(.white, 0.45)).frame(width: 156, height: 20).opacity(seen(2.35, 3.8))
             card(1) {

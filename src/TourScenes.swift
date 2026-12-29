@@ -8,24 +8,24 @@ extension TourFrame {
     // MARK: Today
 
     @ViewBuilder var today: some View {
-        let at = path(CGPoint(x: 360, y: 190), [(0.7, 1.5, CGPoint(x: 262, y: 10)), (2.6, 3.4, CGPoint(x: 394, y: 64)), (4.5, 5.3, CGPoint(x: 440, y: 214))])
+        let at = path(CGPoint(x: 360, y: 190), [(0.7, 1.5, CGPoint(x: 300, y: 10)), (3.4, 4.2, CGPoint(x: 394, y: 64)), (5.3, 6.1, CGPoint(x: 440, y: 214))])
         window("Design review", 280, 150) {
             HStack(spacing: 8) { ForEach([("A", Color.purple), ("S", Color.teal)], id: \.0) { p in
                 RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.16)).overlay(Text(p.0).font(.system(size: 20, weight: .bold)).foregroundStyle(.white).frame(width: 46, height: 46).background(Circle().fill(p.1.gradient)))
             } }.padding(10)
-        }.scaleEffect(0.95 + 0.05 * pop(4.2)).opacity(seen(4.2)).position(x: 256, y: 132)
-        island(value([(0, 156), (1.5, Self.wide), (3.9, Self.closed)]), value([(0, 20), (1.5, 130), (3.9, 20)])) {
+        }.scaleEffect(0.95 + 0.05 * pop(5.0)).opacity(seen(5.0)).position(x: 256, y: 132)
+        island(value([(0, 156), (1.5, Self.wide), (4.7, Self.closed)]), value([(0, 20), (1.5, 130), (4.7, 20)])) {
             slim("calendar", "5m", Color(red: 0.82, green: 0.68, blue: 0.95)).frame(width: 156, height: 20).opacity(1 - seen(1.5, fade: 0.1))
             card(1) {
                 VStack(spacing: 3) {
                     day("Now", "Stats", "B-204", on: true) { Text("5 min left").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Ink.focus) }
-                    day("11:00 AM", "Design review", nil) { chip("Join", Ink.focus, .black, size: 9, down: abs(t - 3.6) < 0.12) }
+                    day("11:00 AM", "Design review", nil) { chip("Join", Ink.focus, .black, size: 9, down: abs(t - 4.4) < 0.12) }
                     day("12:00 PM", "Free for 2 h", nil, free: true) { EmptyView() }
                     HStack(spacing: 6) { due("Lab report", "tomorrow", Ink.alarm); due("Essay", "in 6 days", Ink.secondary); Spacer() }.padding(.top, 3)
                 }
-            }.frame(height: 130).opacity(seen(1.65, 3.95, fade: 0.12))
+            }.frame(height: 130).opacity(seen(1.65, 4.75, fade: 0.12))
         }
-        pointer(at, clicks: [3.6])
+        pointer(at, clicks: [4.4])
     }
     private func day<V: View>(_ time: String, _ title: String, _ place: String?, on: Bool = false, free: Bool = false, @ViewBuilder _ end: () -> V) -> some View {
         HStack(spacing: 8) {
@@ -46,7 +46,7 @@ extension TourFrame {
     // MARK: Needs You
 
     @ViewBuilder var needs: some View {
-        let at = path(CGPoint(x: 360, y: 200), [(0.3, 1.1, CGPoint(x: 262, y: 10)), (2.7, 3.5, CGPoint(x: 386, y: 44)), (5.2, 6.0, CGPoint(x: 386, y: 136)), (6.9, 7.7, CGPoint(x: 150, y: 200)), (8.7, 9.3, CGPoint(x: 160, y: 80))])
+        let at = path(CGPoint(x: 360, y: 200), [(0.3, 1.1, CGPoint(x: 300, y: 10)), (2.7, 3.5, CGPoint(x: 386, y: 44)), (5.2, 6.0, CGPoint(x: 386, y: 136)), (6.9, 7.7, CGPoint(x: 150, y: 200)), (8.7, 9.3, CGPoint(x: 148, y: 97))])
         let reply = "Hi Sam, 2 PM works for me. See you there!"
         window("Reply to Sam Rivera", 260, 126) {
             VStack(alignment: .leading, spacing: 7) {
@@ -76,7 +76,7 @@ extension TourFrame {
                         }
                         Text(reply).font(.system(size: 10.5)).padding(9).frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64, alignment: .topLeading)
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Ink.well))
-                        HStack { chip("No Answer Needed", size: 9); Spacer(); chip("Open in Gmail", size: 9); chip(t > 6.2 ? "Copied" : "Copy Draft", Ink.focus, .black, size: 9, down: abs(t - 6.2) < 0.12) }
+                        HStack { chip("No Answer Needed", size: 9); Spacer(); chip("Open in Gmail", size: 9); chip(t > 6.2 ? "Copied" : "Copy Draft", Ink.focus, .black, size: 9, down: abs(t - 6.2) < 0.12).frame(width: 74, alignment: .trailing) }
                     }.opacity(seen(3.8, fade: 0.2))
                 }
             }.frame(height: 156).opacity(seen(1.2, 6.85, fade: 0.12))
@@ -103,15 +103,15 @@ extension TourFrame {
     @ViewBuilder var note: some View {
         let words = "exam stats feb 12, buy a gift, dinner sam jan 9 7pm"
         let sent = t > 7.4, done = t > 9
-        let at = path(CGPoint(x: 330, y: 214), [(7.7, 8.7, CGPoint(x: 101, y: 80))])
+        let at = path(CGPoint(x: 330, y: 214), [(7.7, 8.7, CGPoint(x: 101, y: 75))])
         site.position(x: 256, y: 134)
-        island(value([(0, Self.closed), (1.0, Self.wide), (10.2, Self.closed)]), value([(0, 20), (1.0, 92), (2.5, 160), (7.4, 142), (10.2, 20)])) {
+        island(value([(0, Self.closed), (1.0, Self.wide), (10.2, Self.closed)]), value([(0, 20), (1.0, 92), (2.5, 118), (3.25, 139), (4.5, 160), (7.4, 142), (10.2, 20)])) {
             card(-1) {
                 VStack(spacing: 5) {
                     HStack(spacing: 1) {
                         if t < 1.5 { Text("exam stats feb 12 30%, dinner saturday 7pm").foregroundStyle(Ink.quaternary) }
                         else if !sent { Text(typed(words, 1.5, 4.6)); Rectangle().fill(Ink.focus).frame(width: 1.2, height: 12).opacity(Int(t * 2) % 2 == 0 ? 1 : 0) }
-                        else { Text(" ") }
+                        else { Text("exam stats feb 12 30%, dinner saturday 7pm").foregroundStyle(Ink.quaternary) }
                         Spacer(minLength: 0)
                     }.font(.system(size: 10.5)).lineLimit(1).padding(.horizontal, 9).frame(height: 32).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Ink.well))
                     if sent {
@@ -119,8 +119,8 @@ extension TourFrame {
                     } else if t > 2.5 {
                         VStack(spacing: 0) {
                             line(0, .red, "Stats: Exam", "Feb 12").opacity(seen(2.55))
-                            line(2, Ink.quaternary, "Buy a gift", "No date").opacity(seen(3.3))
-                            line(3, .blue, "Dinner with Sam", "Jan 9, 7:00 PM").opacity(seen(4.55))
+                            if t > 3.25 { line(2, Ink.quaternary, "Buy a gift", "No date").opacity(seen(3.3)) }
+                            if t > 4.5 { line(3, .blue, "Dinner with Sam", "Jan 9, 7:00 PM").opacity(seen(4.55)) }
                         }
                     }
                     HStack(spacing: 6) {
@@ -131,7 +131,7 @@ extension TourFrame {
                         if !sent, t < 6 { chip(t > 4.55 ? "Create 3  ⌘↩" : "Create  ⌘↩", t > 2.5 ? Ink.focus : Ink.fill, t > 2.5 ? .black : Ink.secondary, size: 9, down: abs(t - 5.9) < 0.12) }
                     }.lineLimit(1).frame(height: 21)
                 }
-            }.frame(height: t < 2.5 ? 92 : sent ? 142 : 160).opacity(seen(1.15, 10.25))
+            }.frame(height: t < 2.5 ? 92 : sent ? 142 : t < 3.25 ? 118 : t < 4.5 ? 139 : 160).opacity(seen(1.15, 10.25))
         }
         keys(["⌃", "⌥", "N"], 0.65); keys(["⌘", "return"], 5.7)
         pointer(at, clicks: [9]).opacity(go(7.5, 0.2))
@@ -163,8 +163,8 @@ extension TourFrame {
     // MARK: The locked screen
 
     @ViewBuilder var lock: some View {
-        let story = "City opens its new waterfront tram line", locked = seen(1.3, 6.3, fade: 0.3)
-        let at = path(CGPoint(x: 300, y: 200), [(3.5, 4.4, CGPoint(x: 430, y: 118)), (6.6, 7.4, CGPoint(x: 440, y: 214))])
+        let story = "City opens its new waterfront tram line", locked = seen(1.5, 6.3, fade: 0.14)
+        let at = path(CGPoint(x: 300, y: 200), [(3.5, 4.4, CGPoint(x: 472, y: 131)), (6.6, 7.4, CGPoint(x: 440, y: 214))])
         if t < 4 { site.position(x: 256, y: 134) }
         else {
             window("News", 300, 176) {
@@ -176,7 +176,7 @@ extension TourFrame {
             if let sky = TourSky.picture { Image(nsImage: sky).resizable().scaledToFill().frame(width: Self.screen.width, height: Self.screen.height).clipped() }
             else { LinearGradient(colors: [Color(red: 0.16, green: 0.2, blue: 0.37), Color(red: 0.82, green: 0.51, blue: 0.42), Color(red: 0.96, green: 0.68, blue: 0.4)], startPoint: .top, endPoint: .bottom) }
             VStack(spacing: -2) {
-                Text("Saturday, January 9").font(.system(size: 9.5, weight: .semibold))
+                Text("Monday, January 11").font(.system(size: 9.5, weight: .semibold))
                 Text("4:21").font(.system(size: 46, weight: .semibold)).tracking(-1)
                 Text("−3° · Clear").font(.system(size: 8, weight: .medium))
             }.shadow(color: .black.opacity(0.28), radius: 4, y: 0.5).padding(.top, 38)
@@ -191,7 +191,7 @@ extension TourFrame {
         island(value([(0, 190), (4.75, 230)]), 28) {
             Text(t > 4.75 ? "Opens when you unlock" : "Away for 42 min     84%").font(.system(size: 9, weight: .light)).monospacedDigit().frame(height: 28)
         }.opacity(locked)
-        keys(["⌃", "⌘", "Q"], 0.6)
+        keys(["⌃", "⌘", "Q"], 0.35)
         keys(["Touch ID"], 5.9)
         pointer(at, clicks: [4.7]).opacity(go(3.3, 0.2))
     }
@@ -213,7 +213,7 @@ extension TourFrame {
                 Capsule().fill(.white.opacity(0.25)).frame(width: 74, height: 3).overlay(alignment: .leading) { Capsule().fill(.white).frame(width: 40, height: 3) }
             }
             ForEach(Array([7, 5, 4, 3, 1].enumerated()), id: \.offset) { _, n in
-                HStack(spacing: 3) { ForEach(0..<14, id: \.self) { i in Circle().strokeBorder(.white.opacity(i < n ? 1 : 0.35), lineWidth: i < n ? 3 : 0.6).frame(width: 4.5, height: 4.5) } }
+                HStack(spacing: 3) { ForEach(0..<14, id: \.self) { i in Circle().strokeBorder(.white.opacity(i < n ? 1 : 0.35), lineWidth: i < n ? 2.25 : 0.6).frame(width: 4.5, height: 4.5) } }
             }
         }
     }

@@ -77,7 +77,7 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .send: [(0, "Pick up a file in Finder"), (1.2, "Drag it to the notch and let go on Drop"), (3.7, "Choose the PC"), (5.2, "Click Save on the PC. It needs no app"), (8.5, "For a phone, choose Android phone and scan the code")]
         case .shelf: [(0, "Pick up a file in Finder"), (1.2, "Drag it to the notch and let go on Shelf"), (4.1, "It waits there while you do something else"), (6.6, "Drag it out where you need it")]
         case .copies: [(0, "Copy things the way you always do"), (3.1, "Press ⌃⌥V to see everything you copied"), (5.0, "Pick one with the arrows, even from this morning"), (6.8, "Press Return and it pastes where you were typing")]
-        case .today: [(0, "The notch counts down to what's next"), (1.7, "Open it for the rest of your day, free time too"), (3.6, "Click Join, and you're in the call")]
+        case .today: [(0, "The notch counts down to what's next"), (1.7, "Open it for the rest of your day, free time too"), (3.3, "Click Join, and you're in the call")]
         case .needs: [(0, "Open Needs You in the notch"), (1.7, "Only people who wait for your answer are in there"), (4.0, "Claude wrote a reply. Copy it if you like it"), (7.3, "You press Send. Veylit never sends anything")]
         case .note: [(0, "Press ⌃⌥N in any app, and write it your way"), (2.5, "Each thing finds its place: a Trello list, or an event"), (5.3, "Press ⌘↩. Claude checks the cards, then Trello gets them"), (7.5, "Exams and events reach your calendar once you click")]
         case .lock: [(0, "Lock your Mac"), (1.6, "The real sky over your city, the news and what's next"), (4.0, "Click a story"), (5.9, "It opens as soon as you unlock")]
@@ -97,7 +97,7 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .send: 12.6
         case .shelf: 10.8
         case .copies: 9.6
-        case .today: 7.4
+        case .today: 8.2
         case .needs: 10.4
         case .note: 10.8
         case .lock: 9
