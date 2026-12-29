@@ -178,6 +178,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/DropEngine.swift` | Drop: devices, transport choice, transfers, history |
 | `src/DropViews.swift` | Drop: island card, drag targets, compact progress, settings |
 | `src/Settings.swift` | Settings window |
+| `src/EditMenu.swift` | Lets ⌘V and the other editing keys work in Settings |
 | `src/App.swift` | App lifecycle, menu-bar item, shortcuts, URL actions |
 | `src/Updater.swift` | Built-in updater: GitHub Releases, Ed25519-verified, swaps the app while you're away or on quit |
 | `src/Stats.swift` | Anonymous daily count (TelemetryDeck), with an off switch |

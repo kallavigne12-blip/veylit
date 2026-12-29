@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        NSApp.mainMenu = EditMenu.make()
         Help.launched(knownUser: P.bool("onboarded", false) || P.defaults.object(forKey: "updateLastChecked") != nil)
         let env = ProcessInfo.processInfo.environment
         island = env["VEYLIT_SKIP_PANEL"] == nil ? IslandController() : nil

@@ -50,6 +50,8 @@ func runTests() throws {
     check(!IslandTab.bar.contains(.note) && island.relevantTab != .note, "the note opens from its shortcut only")
     island.tab = .media
     check(!Help.announce(), "no card of shortcuts after an update")
+    let keys = EditMenu.make().items.flatMap { $0.submenu?.items ?? [] }
+    check(keys.contains { $0.keyEquivalent == "v" && $0.action == #selector(NSText.paste(_:)) && $0.target == nil && $0.keyEquivalentModifierMask == .command }, "⌘V reaches the text boxes in Settings")
     check(!P.drop && !IslandTab.bar.contains(.drop) && IslandTab.bar.contains(.shelf), "no Drop, and the Shelf stays")
     print("PASS: helper file, free time, and deadlines")
     exit(0)
