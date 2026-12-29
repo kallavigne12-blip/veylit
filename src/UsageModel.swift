@@ -137,7 +137,7 @@ struct UsagePane: View {
                     else { Text(m.checking ? "Looking…" : m.problem ?? "Not read yet") }
                 }
             } footer: {
-                Text("The bar shows how much of your week is used. The 20 dots under it split that part between your automations. Grey dots are above what that automation usually takes.")
+                Text("The bar shows how much of your week is used. The 20 dots under it split that part between your automations, so each dot is 5% of what you used. Grey dots are above what that automation usually takes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if m.current != nil, !m.rows.isEmpty {
