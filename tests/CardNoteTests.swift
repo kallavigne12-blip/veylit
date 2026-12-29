@@ -1,0 +1,103 @@
+// Checks which cards a note becomes: how many, in which list, with what title and date.
+import Foundation
+
+var failures = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "  ok   \(what)" : "  FAIL \(what)"); if !ok { failures += 1 } }
+
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+/// Monday, December 28, 2026, 9 PM.
+let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 21))!
+
+func show(_ d: CardDraft) -> String {
+    var when = "no date"
+    if let date = d.date {
+        let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        when = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!) + (d.hasTime ? String(format: " %02d:%02d", c.hour!, c.minute!) : "")
+    }
+    return "\(d.list.name) | \(d.title) | \(when) | \(d.kind.label ?? "none")"
+}
+func expect(_ note: String, _ cards: String..., courses: [String] = []) {
+    let got = NoteReader.read(note, now: now, courses: courses, calendar: calendar).map(show)
+    check(got == cards, note.replacingOccurrences(of: "\n", with: " / "))
+    if got != cards { print("         wanted \(cards)\n         got    \(got)") }
+}
+
+print("What we agreed on")
+expect("mini test chimie semaine prochaine mardi, meeting bcd just apres",
+       "ÉVALUATIONS | Chimie: Mini test | 2027-01-05 | red", "OTHER | Meeting BCD | 2027-01-05 | blue")
+expect("exam chimie feb 12 30%", "ÉVALUATIONS | Chimie: Exam (30%) | 2027-02-12 | red")
+expect("remise rapport thermo vendredi", "ÉVALUATIONS | Thermo: Remise rapport | 2027-01-01 | orange")
+expect("présentation marketing 20 janvier", "ÉVALUATIONS | Marketing: Présentation | 2027-01-20 | purple")
+expect("projet 2 énergie 3 février", "ÉVALUATIONS | Énergie: Projet 2 | 2027-02-03 | orange")
+expect("étudier chapitre 3 demain", "SCHOOL | Étudier chapitre 3 | 2026-12-29 | yellow")
+expect("acheter des piles", "OTHER | Acheter des piles | no date | none")
+expect("meeting bcd", "OTHER | Meeting BCD | no date | blue")
+
+print("Exam words")
+expect("quiz 2 stats jeudi", "ÉVALUATIONS | Stats: Quiz 2 | 2026-12-31 | red")
+expect("intra droit civil 18 fév", "ÉVALUATIONS | Droit civil: Intra | 2027-02-18 | red")
+expect("final thermo 30 avril 9h30", "ÉVALUATIONS | Thermo: Final | 2027-04-30 09:30 | red")
+expect("examen final de thermo le 30 avril", "ÉVALUATIONS | Thermo: Examen final | 2027-04-30 | red")
+expect("cp1 structure 18 fev", "ÉVALUATIONS | Structure: CP1 | 2027-02-18 | red")
+expect("Written exam marketing jan 21, chapters 1 to 5 (20%)", "ÉVALUATIONS | Marketing: Written exam, chapters 1 to 5 (20%) | 2027-01-21 | red")
+expect("présentation finale ABC mardi 12 janvier", "ÉVALUATIONS | ABC: Présentation finale | 2027-01-12 | purple")
+expect("remise devoir 2 proba dimanche", "ÉVALUATIONS | Proba: Remise devoir 2 | 2027-01-03 | orange")
+expect("Chimie: exam 12 février", "ÉVALUATIONS | Chimie: Exam | 2027-02-12 | red")
+expect("Additive: Final essay TF 14 déc (20%)", "ÉVALUATIONS | Additive: Final essay TF (20%) | 2027-12-14 | red")
+expect("exam mardi prochain pour le cours d'énergie", "ÉVALUATIONS | Énergie: Exam | 2027-01-05 | red")
+expect("projet stats à remettre le 3 mars", "ÉVALUATIONS | Stats: Projet à remettre | 2027-03-03 | orange")
+expect("final presentation thermo (10 min) 15 jan", "ÉVALUATIONS | Thermo: Final presentation, (10 min) | 2027-01-15 | purple")
+expect("exam stats", "ÉVALUATIONS | Stats: Exam | no date | red")
+expect("exam stats la semaine prochaine", "ÉVALUATIONS | Stats: Exam | no date | red")
+expect("étudier exam stats demain", "ÉVALUATIONS | Étudier exam stats | 2026-12-29 | yellow")
+expect("exam", "ÉVALUATIONS | Exam | no date | red")
+
+print("School, and what isn't")
+expect("devoir 3 stats lundi", "SCHOOL | Devoir 3 stats | 2027-01-04 | none")
+expect("lire notes algo", "OTHER | Lire notes algo | no date | yellow")
+expect("lire notes algo", "SCHOOL | Lire notes algo | no date | yellow", courses: ["ALGO"])
+expect("exam algo 12 fev", "ÉVALUATIONS | ALGO: Exam | 2027-02-12 | red", courses: ["ALGO"])
+expect("Cours 1/2 structure", "SCHOOL | Cours 1/2 structure | no date | none")
+expect("email prof demain", "SCHOOL | Email prof | 2026-12-29 | none")
+expect("souper avec sam samedi 19h", "OTHER | Souper avec sam | 2027-01-02 19:00 | none")
+expect("finir mon projet perso", "ÉVALUATIONS | Finir mon projet perso | no date | orange")
+
+print("How many cards")
+expect("exam stats mardi et remise projet vendredi", "ÉVALUATIONS | Stats: Exam | 2026-12-29 | red", "ÉVALUATIONS | Remise projet | 2027-01-01 | orange")
+expect("remise rapport et présentation vendredi", "ÉVALUATIONS | Remise rapport et présentation | 2027-01-01 | purple")
+expect("acheter lait, appeler maman", "OTHER | Acheter lait | no date | none", "OTHER | Appeler maman | no date | blue")
+expect("exam chimie, chapitres 1 à 5, 12 fév, 30%", "ÉVALUATIONS | Chimie: Exam, chapitres 1 à 5 (30%) | 2027-02-12 | red")
+expect("- exam stats 12 jan\n- gym ce soir", "ÉVALUATIONS | Stats: Exam | 2027-01-12 | red", "OTHER | Gym | 2026-12-28 18:00 | none")
+expect("demain, meeting fgh", "OTHER | Meeting FGH | 2026-12-29 | blue")
+expect("quiz stats jeudi 10h puis meeting cc juste après le quiz", "ÉVALUATIONS | Stats: Quiz | 2026-12-31 10:00 | red", "OTHER | Meeting CC | 2026-12-31 | blue")
+expect("test 6,7% thermo 4 mars", "ÉVALUATIONS | Thermo: Test (6,7%) | 2027-03-04 | red")
+expect("", courses: [])
+expect("   \n , ", courses: [])
+
+print("Dates")
+expect("dentiste mardi", "OTHER | Dentiste | 2026-12-29 | none")
+expect("dentiste mardi prochain", "OTHER | Dentiste | 2027-01-05 | none")
+expect("dentist next tuesday", "OTHER | Dentist | 2027-01-05 | none")
+expect("dentiste lundi", "OTHER | Dentiste | 2027-01-04 | none")
+expect("dentiste mardi de la semaine prochaine", "OTHER | Dentiste | 2027-01-05 | none")
+expect("dentist in 2 weeks", "OTHER | Dentist | 2027-01-11 | none")
+expect("dentiste dans 3 jours", "OTHER | Dentiste | 2026-12-31 | none")
+expect("dentiste après-demain à 14h", "OTHER | Dentiste | 2026-12-30 14:00 | none")
+expect("dentiste après demain", "OTHER | Dentiste | 2026-12-30 | none")
+expect("dentiste le 12", "OTHER | Dentiste | 2027-01-12 | none")
+expect("dentiste mardi le 12", "OTHER | Dentiste | 2027-01-12 | none")
+expect("dentist on jan 12th at 2pm", "OTHER | Dentist | 2027-01-12 14:00 | none")
+expect("dentiste 2027-03-09", "OTHER | Dentiste | 2027-03-09 | none")
+expect("dentiste 12/01", "OTHER | Dentiste | 2027-01-12 | none")
+expect("dentiste 1er mars 2027", "OTHER | Dentiste | 2027-03-01 | none")
+expect("dentiste 28 décembre", "OTHER | Dentiste | 2026-12-28 | none")
+expect("dentiste mardi soir", "OTHER | Dentiste | 2026-12-29 18:00 | none")
+expect("appel 22h", "OTHER | Appel | 2026-12-28 22:00 | blue")
+expect("appel 8h", "OTHER | Appel | 2026-12-29 08:00 | blue")
+expect("étude 3h stats", "SCHOOL | Étude 3h stats | no date | yellow")
+expect("dentiste 30 février", "OTHER | Dentiste 30 février | no date | none")
+expect("vacances 12 au 14 mars", "OTHER | Vacances | 2027-03-12 | none")
+
+print(failures == 0 ? "Card note: all passed" : "Card note: \(failures) FAILED")
+exit(failures == 0 ? 0 : 1)

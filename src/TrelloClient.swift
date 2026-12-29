@@ -1,0 +1,168 @@
+// Talks to Trello, and to nothing else: finds the board, makes the cards, and takes them back on Undo.
+// It uses your own Trello key and token. They stay in this Mac's keychain (see TrelloNote.swift) and
+// travel in a header, never in a link.
+
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+struct TrelloKeys: Codable, Equatable, Sendable {
+    var key: String
+    var token: String
+}
+
+/// The board the note writes to: which list and which label is which.
+struct TrelloBoard: Codable, Equatable, Sendable {
+    var id: String
+    var name: String
+    var url: String
+    var lists: [String: String]          // CardList.rawValue: Trello's ID
+    var labels: [String: String]         // colour: Trello's ID
+}
+
+/// An event that belongs to a card, so it can follow the card's date.
+struct CardEvent: Codable, Equatable, Sendable {
+    var card: String
+    var event: String
+    var title: String
+    var day: Date
+
+    /// Which events have to move because their card did.
+    static func moved(_ links: [CardEvent], _ cards: [TrelloClient.Card], calendar: Calendar = .current) -> [(link: CardEvent, day: Date)] {
+        var dates: [String: Date] = [:]
+        for card in cards { if let date = card.date { dates[card.id] = calendar.startOfDay(for: date) } }
+        return links.compactMap { link in
+            guard let day = dates[link.card], day != calendar.startOfDay(for: link.day) else { return nil }
+            return (link, day)
+        }
+    }
+
+    static func summary(_ cards: [CardDraft], events: Int, withoutEvent: Int) -> String {
+        var s = cards.count == 1 ? "Added to \(cards[0].list.name)" : "\(cards.count) cards added"
+        if events > 0 { s += events == 1 ? ", with a calendar event" : ", with \(events) calendar events" }
+        if withoutEvent > 0 { s += ". Not in your calendar yet: connect it in Settings" }
+        return s
+    }
+}
+
+enum TrelloProblem: Error, Equatable {
+    case refused, noBoard, offline, busy, other(Int)
+    var text: String {
+        switch self {
+        case .refused: return "Trello didn't accept the key or the token. Connect it again in Settings."
+        case .noBoard: return "No open board has the lists ÉVALUATIONS, SCHOOL and OTHER."
+        case .offline: return "Trello can't be reached. Check your internet connection."
+        case .busy: return "Trello is busy. Try again in a few seconds."
+        case .other(let code): return "Trello answered with error \(code)."
+        }
+    }
+}
+
+struct TrelloClient: Sendable {
+    struct Card: Codable, Equatable, Sendable {
+        var id: String
+        var name: String
+        var due: String?
+        var url: String?
+        var date: Date? { due.flatMap(TrelloClient.date) }
+    }
+    private struct Board: Decodable {
+        struct List: Decodable { var id: String; var name: String }
+        var id: String
+        var name: String
+        var url: String?
+        var lists: [List]?
+    }
+    private struct Label: Decodable { var id: String; var name: String?; var color: String? }
+
+    var keys: TrelloKeys
+    var base = URL(string: "https://api.trello.com/1/")!
+    var session = URLSession.shared
+
+    // MARK: dates
+
+    static func date(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
+    }
+
+    /// A card without a time is due at 9 AM. Midnight could show as the day before in another time zone.
+    static func due(_ draft: CardDraft, calendar: Calendar = .current) -> String? {
+        guard let date = draft.date else { return nil }
+        let at = draft.hasTime ? date : (calendar.date(bySettingHour: 9, minute: 0, second: 0, of: date) ?? date)
+        return ISO8601DateFormatter().string(from: at)
+    }
+
+    // MARK: calls
+
+    /// Finds the open board that has the three lists.
+    func findBoard() async throws -> TrelloBoard {
+        let boards: [Board] = try await get("members/me/boards", ["filter": "open", "fields": "name,url", "lists": "open"])
+        func fold(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().trimmingCharacters(in: .whitespaces) }
+        for board in boards {
+            var lists: [String: String] = [:]
+            for list in CardList.allCases {
+                if let match = board.lists?.first(where: { fold($0.name) == fold(list.name) }) { lists[list.rawValue] = match.id }
+            }
+            guard lists.count == CardList.allCases.count else { continue }
+            let all: [Label] = try await get("boards/\(board.id)/labels", ["limit": "100"])
+            var labels: [String: String] = [:]
+            for label in all { if let color = label.color, labels[color] == nil { labels[color] = label.id } }
+            return TrelloBoard(id: board.id, name: board.name, url: board.url ?? "https://trello.com", lists: lists, labels: labels)
+        }
+        throw TrelloProblem.noBoard
+    }
+
+    func create(_ draft: CardDraft, on board: TrelloBoard, calendar: Calendar = .current) async throws -> Card {
+        guard let list = board.lists[draft.list.rawValue] else { throw TrelloProblem.noBoard }
+        var body = ["idList": list, "name": draft.title, "pos": "bottom"]
+        if let due = TrelloClient.due(draft, calendar: calendar) { body["due"] = due }
+        if let color = draft.kind.label, let label = board.labels[color] { body["idLabels"] = label }
+        return try await send("POST", "cards", body: body)
+    }
+
+    func delete(_ card: String) async throws { _ = try await raw(request("DELETE", "cards/\(card)")) }
+
+    /// The board's open cards, with their dates.
+    func cards(on board: String) async throws -> [Card] { try await get("boards/\(board)/cards/open", ["fields": "name,due,url"]) }
+
+    // MARK: plumbing
+
+    func request(_ method: String, _ path: String, query: [String: String] = [:], body: [String: String]? = nil) -> URLRequest {
+        var parts = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        var r = URLRequest(url: parts.url!)
+        r.httpMethod = method
+        r.timeoutInterval = 20
+        r.setValue("OAuth oauth_consumer_key=\"\(keys.key)\", oauth_token=\"\(keys.token)\"", forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONEncoder().encode(body)
+        }
+        return r
+    }
+
+    private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
+        try JSONDecoder().decode(T.self, from: await raw(request("GET", path, query: query)))
+    }
+    private func send<T: Decodable>(_ method: String, _ path: String, body: [String: String]) async throws -> T {
+        try JSONDecoder().decode(T.self, from: await raw(request(method, path, body: body)))
+    }
+
+    private func raw(_ request: URLRequest) async throws -> Data {
+        let answer: (Data, URLResponse)
+        do { answer = try await session.data(for: request) } catch { throw TrelloProblem.offline }
+        let code = (answer.1 as? HTTPURLResponse)?.statusCode ?? 0
+        switch code {
+        case 200..<300: return answer.0
+        case 401, 403: throw TrelloProblem.refused
+        case 429, 500...599: throw TrelloProblem.busy
+        default: throw TrelloProblem.other(code)
+        }
+    }
+}

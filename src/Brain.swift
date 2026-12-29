@@ -1,4 +1,4 @@
-// What the Today, Needs You and Ask tabs know.
+// What the Today and Needs You tabs know.
 //
 // A helper app writes one file, and this reads it: <Application Support>/<our name>/Brain/state.json.
 // The island never talks to Gmail or Google Calendar itself. Until the file exists, the tabs show sample data
@@ -130,8 +130,6 @@ final class BrainModel {
     private(set) var isSample = true
     /// Set when the file is there but can't be read.
     private(set) var problem: String?
-    /// The question being typed in Ask, kept when the island closes.
-    var question = ""
 
     @ObservationIgnored private var seen: Date?
     @ObservationIgnored private var timer: Timer?
@@ -164,24 +162,5 @@ final class BrainModel {
     static func open(_ link: URL?) {
         guard let link, link.scheme?.lowercased() == "https" else { return }
         NSWorkspace.shared.open(link)
-    }
-
-    /// Claude's own page, with the question filled in and not sent yet.
-    nonisolated static func askURL(_ question: String) -> URL? {
-        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        var parts = URLComponents(string: "https://claude.ai/new")
-        parts?.queryItems = [URLQueryItem(name: "q", value: String(text.prefix(2000)))]
-        // URLQueryItem leaves "+" alone, and a web page reads it as a space.
-        let query = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        parts?.percentEncodedQuery = query
-        return parts?.url
-    }
-
-    func ask() {
-        guard let url = BrainModel.askURL(question) else { return }
-        NSWorkspace.shared.open(url)
-        question = ""
-        IslandController.shared?.collapse()
     }
 }

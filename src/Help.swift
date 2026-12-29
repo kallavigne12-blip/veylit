@@ -8,17 +8,16 @@ import SwiftUI
 enum Help {
     /// Change this name when a release adds something people should know about,
     /// and mark its rows with `new: true`. nil when there's nothing to announce.
-    nonisolated static let news: (id: String, text: String)? = ("notes-undo-previews", "New: floating notes, undo and clipboard previews")
+    nonisolated static let news: (id: String, text: String)? = ("notes-undo-previews", "New: notes that become Trello cards, undo and clipboard previews")
 
     struct Shortcut: Identifiable { let id: UInt32, keys: String, name: String, new: Bool }
     /// `id` is the global shortcut's own number, so a click does exactly what the keys do.
     static let shortcuts = [
         Shortcut(id: 1, keys: "⌃⌥Space", name: "Open or close", new: false),
         Shortcut(id: 4, keys: "⌃⌥V", name: "Clipboard", new: true),
-        Shortcut(id: 2, keys: "⌃⌥N", name: "Floating note", new: true),
+        Shortcut(id: 2, keys: "⌃⌥N", name: "Note to Trello", new: true),
         Shortcut(id: 5, keys: "⌃⌥Z", name: "Undo close or move", new: true),
         Shortcut(id: 3, keys: "⌃⌥P", name: "Privacy mode", new: false),
-        Shortcut(id: 6, keys: "⌃⌥A", name: "Ask Claude", new: true),
     ]
 
     struct Gesture: Identifiable { let symbol: String, name: String; var id: String { symbol } }

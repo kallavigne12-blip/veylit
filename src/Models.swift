@@ -65,7 +65,7 @@ enum IslandStyle: String, CaseIterable, Identifiable {
 }
 
 enum IslandTab: String, CaseIterable, Identifiable {
-    case media, today, needs, ask, focus, spaces, shelf, clips, drop, recent, devices, help
+    case media, today, needs, note, focus, spaces, shelf, clips, drop, recent, devices, help
     var id: String { rawValue }
     /// Tabs shown in the tab bar. Devices opens from the battery button, help from the ?.
     static var bar: [IslandTab] {
@@ -85,7 +85,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .media: return "Now Playing"
         case .today: return "Today"
         case .needs: return "Needs You"
-        case .ask: return "Ask"
+        case .note: return "Note"
         case .focus: return "Focus"
         case .spaces: return "Desktops"
         case .shelf: return "Shelf"
@@ -101,7 +101,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .media: return "play.fill"
         case .today: return "calendar"
         case .needs: return "envelope.fill"
-        case .ask: return "sparkles"
+        case .note: return "square.and.pencil"
         case .focus: return "timer"
         case .spaces: return "square.grid.2x2.fill"
         case .shelf: return "tray.full.fill"
@@ -231,12 +231,12 @@ final class IslandModel {
 
     var expandedContentHeight: CGFloat {
         if dropTargeted && P.drop { return 104 }
-        if Activities.shared.privacy && [.today, .needs, .recent, .spaces, .clips].contains(tab) { return 92 }
+        if Activities.shared.privacy && [.today, .needs, .note, .recent, .spaces, .clips].contains(tab) { return 92 }
         switch tab {
         case .media: return MediaModel.shared.active ? (compact ? 116 : 138) + (SecondPlayer.shared.shown == nil ? 0 : (compact ? 43 : 48)) : 72
         case .today: return DayLayout.height
         case .needs: return NeedsCard.height
-        case .ask: return AskCard.height
+        case .note: return TrelloNoteCard.height
         case .focus: return Activities.shared.hasTimer ? 104 : 88
         case .spaces: return SpacesModel.shared.cardHeight
         case .shelf: return Activities.shared.files.isEmpty ? 100 : 128

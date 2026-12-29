@@ -50,7 +50,7 @@
 		<string>_FC9F5ED42C8A._tcp</string>
 	</array>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Veylit shows your next meeting in the island, with a one-click Join button.</string>
+	<string>Veylit shows your next meeting in the island, with a one-click Join button, and adds an event when a note becomes an evaluation.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>

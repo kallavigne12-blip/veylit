@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
         LiveCenter.shared.start()
         BrainModel.shared.start()
+        TrelloNoteModel.shared.start()
         Activities.shared.restoreShelf()
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()
@@ -169,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "activity": LiveCenter.shared.receiveActivity(url)
             case "clipboard": ClipboardController.shared.show()
             case "shelf": island?.open(.shelf)
-            case "note": NoteWindow.shared.show()
+            case "note": island?.open(.note)
             case "recent": island?.open(.recent)
             case "clips": if P.clipsTab { island?.open(.clips) }
             case "spaces": if P.spaces { island?.open(.spaces) }
@@ -188,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showIsland() { if IslandModel.shared.mode != .expanded { island?.toggle() } }
     @objc func undoLast() { RecentsModel.shared.undoLast() }
     @objc func showTour() { Tour.show() }
-    @objc func quickNote() { NoteWindow.shared.toggle() }
+    @objc func quickNote() { island?.toggleNote() }
     @objc func startFocus() { Activities.shared.start(); island?.open(.focus) }
     @objc func togglePrivacy() { PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() } }
     @objc func showClipboard() { ClipboardController.shared.toggle() }
@@ -217,11 +218,10 @@ final class HotKeys {
         Task { @MainActor in
             switch id {
             case 1: IslandController.shared?.toggle()
-            case 2: NoteWindow.shared.toggle()
+            case 2: IslandController.shared?.toggleNote()
             case 3: PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() }
             case 4: ClipboardController.shared.toggle()
             case 5: RecentsModel.shared.undoLast()
-            case 6: IslandController.shared?.open(.ask)
             default: break
             }
         }
@@ -238,7 +238,7 @@ final class HotKeys {
             HotKeys.perform(id.id)
             return noErr
         }, 1, &spec, nil, &handler)
-        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z)), (6, UInt32(kVK_ANSI_A))] {
+        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z))] {
             var ref: EventHotKeyRef?
             if RegisterEventHotKey(key, Self.modifiers, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }
         }

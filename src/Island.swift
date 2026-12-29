@@ -327,12 +327,16 @@ final class IslandController {
         model.tab = tab
         model.userChoseTab = true
         expand(pinned: pinned)
-        if pinned && (tab == .focus || tab == .today || tab == .ask) { panel.makeKey() }
+        if pinned && (tab == .focus || tab == .today || tab == .note) { panel.makeKey() }
     }
 
     /// When the note or clipboard window closes, AppKit hands the keyboard to the notch, which has
     /// nothing to type in while it's closed. This passes it on to the app you were in.
     func passKeyboardOn() { if model.mode != .expanded { panel.yieldKeyboard() } }
+
+    func toggleNote() {
+        if model.mode == .expanded && model.tab == .note { collapse() } else { open(.note) }
+    }
 
     func toggle() {
         if model.mode == .expanded { return collapse() }
@@ -359,7 +363,7 @@ final class IslandController {
 
     private func scroll(_ event: NSEvent) {
         guard P.gestures, event.momentumPhase.isEmpty else { return }
-        if model.mode == .expanded && (model.tab == .recent || model.tab == .clips || model.tab == .shelf || model.tab == .today || model.tab == .devices) { return }
+        if model.mode == .expanded && (model.tab == .recent || model.tab == .clips || model.tab == .shelf || model.tab == .today || model.tab == .note || model.tab == .devices) { return }
         if event.phase == .began || event.phase == .mayBegin { scrollX = 0; scrollY = 0; scrollConsumed = false }
         if event.phase == .ended || event.phase == .cancelled {
             withAnimation(Motion.pick(Motion.smooth)) { model.nudge = 0 }

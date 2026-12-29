@@ -65,7 +65,7 @@ struct TourStep {
                  detail: "Drag files onto the notch and pick a PC, or scan the code with a phone. Nothing to install on the other side.",
                  extra: .button("Show Drop") { IslandController.shared?.open(.drop) }),
         TourStep(scene: .copies, title: "Nothing gets lost",
-                 detail: "⌃⌥V opens a window with everything you copied today. ⌃⌥Z brings back an app you closed or a file you moved. ⌃⌥N opens a note.",
+                 detail: "⌃⌥V opens a window with everything you copied today. ⌃⌥Z brings back an app you closed or a file you moved. ⌃⌥N opens a note that becomes Trello cards.",
                  extra: .button("Show Clipboard") { ClipboardController.shared.show() }),
         TourStep(scene: .desktops, title: "Move windows between desktops",
                  detail: "Drag a window to the notch and drop it on another desktop.",

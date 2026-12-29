@@ -1,4 +1,4 @@
-// The Today, Needs You and Ask cards. What they show comes from Brain.swift.
+// The Today and Needs You cards. What they show comes from Brain.swift.
 
 import AppKit
 import SwiftUI
@@ -267,40 +267,5 @@ private struct DraftView: View {
             }
             .frame(height: 28)
         }
-    }
-}
-
-// MARK: - Ask
-
-struct AskCard: View {
-    static let height: CGFloat = 104
-    @FocusState private var typing: Bool
-
-    var body: some View {
-        let brain = BrainModel.shared
-        VStack(alignment: .leading, spacing: Space.m) {
-            HStack(spacing: Space.m) {
-                Image(systemName: "sparkles").font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.focus)
-                TextField("Ask Claude anything", text: Binding(get: { brain.question }, set: { brain.question = $0 }))
-                    .textFieldStyle(.plain).font(.system(size: 15)).focused($typing)
-                    .onSubmit { brain.ask() }
-                Button { brain.ask() } label: { Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)) }
-                    .buttonStyle(IconButtonStyle(size: 28, filled: true))
-                    .disabled(BrainModel.askURL(brain.question) == nil)
-                    .help("Ask Claude").accessibilityLabel("Ask Claude")
-            }
-            .padding(.horizontal, Space.m).frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Ink.well))
-            HStack(spacing: Space.s) {
-                ForEach(["Plan my afternoon", "Help me write an email"], id: \.self) { idea in
-                    Button(idea) { brain.question = idea; typing = true }.buttonStyle(ChipButtonStyle())
-                }
-                Spacer(minLength: 0)
-                Text("Opens in Claude").font(.system(size: 11)).foregroundStyle(Ink.tertiary)
-            }
-            .frame(height: 28)
-        }
-        .frame(height: Self.height)
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { typing = true } }
     }
 }

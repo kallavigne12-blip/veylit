@@ -19,7 +19,7 @@ final class Tips {
     static let all: [Tip] = [
         Tip(id: "swipe", symbol: "hand.draw", text: "Swipe sideways on the notch with two fingers to change song"),
         Tip(id: "clipboard", symbol: "doc.on.clipboard", text: "⌃⌥V shows everything you copied"),
-        Tip(id: "note", symbol: "square.and.pencil", text: "The pencil up here opens a floating note. So does ⌃⌥N"),
+        Tip(id: "note", symbol: "square.and.pencil", text: "⌃⌥N opens a note that turns into Trello cards"),
         Tip(id: "undo", symbol: "arrow.uturn.backward", text: "⌃⌥Z brings back the last thing you closed or moved"),
         Tip(id: "drop", symbol: "paperplane", text: "Drag a file onto the notch to send it to a Windows PC or Android phone"),
         Tip(id: "pet", symbol: "pawprint", text: "A small pet can live up here. Choose one in Settings, Island"),

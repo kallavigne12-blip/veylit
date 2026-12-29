@@ -177,9 +177,8 @@ private struct GeneralPane: View {
                 LabeledContent("Open or close the island") { Text("⌃⌥Space").monospaced() }
                 LabeledContent("Clipboard history") { Text("⌃⌥V").monospaced() }
                 LabeledContent("Undo the last thing you closed or moved") { Text("⌃⌥Z").monospaced() }
-                LabeledContent("Floating note") { Text("⌃⌥N").monospaced() }
+                LabeledContent("Note to Trello") { Text("⌃⌥N").monospaced() }
                 LabeledContent("Privacy mode") { Text("⌃⌥P").monospaced() }
-                LabeledContent("Ask Claude") { Text("⌃⌥A").monospaced() }
             }
         }
         .formStyle(.grouped)
@@ -546,9 +545,10 @@ private struct NotesPane: View {
     var body: some View {
         let m = NotesModel.shared
         Form {
-            Section { PaneHeader(pane: .notes, detail: "A small floating note you can open over anything. Type, or paste a picture.") }
+            Section { PaneHeader(pane: .notes, detail: "Write a line and it becomes a Trello card, in the right list. There's also a floating note for longer things.") }
+            TrelloSettings()
             Section {
-                Button("Open a Note (⌃⌥N)") { NoteWindow.shared.show() }
+                Button("Open a Floating Note") { NoteWindow.shared.show() }
                 Picker("Start with", selection: $start) { Text("A new note").tag("new"); Text("My last note").tag("last") }
             } footer: {
                 Text("If you close the note and come back within five minutes, you carry on where you were.").font(.caption).foregroundStyle(.secondary)

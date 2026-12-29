@@ -409,14 +409,14 @@ struct ExpandedContent: View {
     }
 
     @ViewBuilder private func card(_ tab: IslandTab) -> some View {
-        if Activities.shared.privacy && [.today, .needs, .recent, .spaces, .clips].contains(tab) {
+        if Activities.shared.privacy && [.today, .needs, .note, .recent, .spaces, .clips].contains(tab) {
             PrivateCard()
         } else {
             switch tab {
             case .media: MediaCard()
             case .today: DayCard()
             case .needs: NeedsCard()
-            case .ask: AskCard()
+            case .note: TrelloNoteCard()
             case .focus: FocusCard()
             case .spaces: SpacesCard()
             case .shelf: ShelfCard()
@@ -437,11 +437,6 @@ struct IslandHeader: View {
             TabBar().layoutPriority(1)
             Spacer(minLength: 4)
             StatusButton(selected: model.tab == .devices)
-            Button { NoteWindow.shared.show() } label: {
-                Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
-            }
-            .buttonStyle(IconButtonStyle(size: 26))
-            .help("Open a note (⌃⌥N)").accessibilityLabel("Open a note")
             Button { withAnimation(Motion.snappy) { model.pinned.toggle() } } label: {
                 Image(systemName: model.pinned ? "pin.fill" : "pin").font(.system(size: 12, weight: .semibold))
                     .rotationEffect(.degrees(model.pinned ? 0 : 40))

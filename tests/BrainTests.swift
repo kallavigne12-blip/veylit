@@ -1,4 +1,4 @@
-// Checks the file the helper writes, the free time between plans, and the link that opens Claude.
+// Checks the file the helper writes, and the free time between plans.
 import Foundation
 
 @MainActor
@@ -41,10 +41,8 @@ func runTests() throws {
     check(state.events[0].start == at(9) && state.events[0].join == nil && state.mails[0].link != nil, "reads the helper's file")
     check((try? BrainState.read(Data("{}".utf8))) == nil, "refuses a file that isn't one")
 
-    check(BrainModel.askURL("  \n") == nil, "nothing to ask")
-    check(BrainModel.askURL("What's 2+2 & why?")?.absoluteString == "https://claude.ai/new?q=What's%202%2B2%20%26%20why?", "the question survives the trip: \(BrainModel.askURL("What's 2+2 & why?")?.absoluteString ?? "nil")")
-    check(IslandTab.bar.contains(.needs) && IslandTab.bar.contains(.ask), "both tabs are in the bar")
-    print("PASS: helper file, free time, deadlines and the Claude link")
+    check(IslandTab.bar.contains(.needs) && IslandTab.bar.contains(.note), "both tabs are in the bar")
+    print("PASS: helper file, free time, and deadlines")
     exit(0)
 }
 
