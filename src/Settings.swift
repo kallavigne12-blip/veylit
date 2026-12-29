@@ -457,7 +457,7 @@ private struct TodayPane: View {
                 if needsTexts != "off", BrainModel.shared.textsBlocked { Button("Turn On Full Disk Access…") { BrainModel.openDiskAccess() } }
                 if needsTexts != "off", let problem = BrainModel.shared.textProblem { Text(problem).font(.caption).foregroundStyle(.secondary) }
             } footer: {
-                Text("Veylit only reads the Messages app on this Mac, and never sends a text. macOS needs you to turn on Full Disk Access, which also lets an app read your other files. Without AI, nothing leaves this Mac. With drafts, Claude gets the last ten messages of the conversations that wait, including what the other person wrote.")
+                Text("Veylit only reads the Messages app on this Mac, and never sends a text. macOS needs you to turn on Full Disk Access, which also lets an app read your other files. Without AI, nothing leaves this Mac. With drafts, everyone who waits still shows, and Claude gets the last ten messages of the conversations that wait, including what the other person wrote.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

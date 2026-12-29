@@ -61,6 +61,16 @@ enum TextCheck {
                                why: why ?? String(CardFill.oneLine((chat.group && !last.who.isEmpty ? last.who + ": " : "") + last.words).prefix(300)), draft: draft, chat: chat.group ? "" : chat.id)
     }
 
+    /// Everyone who waits, the newest first, with Claude's draft where there is one.
+    static func shown(_ waiting: [TextChat], drafts: [BrainState.Mail], now: Date) -> [BrainState.Mail] {
+        Array(waiting.compactMap { chat -> BrainState.Mail? in
+            let plain = mail(chat, now: now)
+            guard var draft = drafts.first(where: { $0.key == plain.key }) else { return asks(chat) ? plain : nil }
+            draft.subject = plain.subject
+            return draft
+        }.prefix(12))
+    }
+
     // MARK: asking Claude
 
     static let rules = """

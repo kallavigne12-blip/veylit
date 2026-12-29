@@ -39,6 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LiveCenter.shared.start()
         TrelloNoteModel.shared.start()
         BrainModel.shared.start()
+        // From the disk, an update can't take its place.
+        if Bundle.main.bundlePath.hasPrefix("/Volumes/") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                MainActor.assumeIsolated { LiveCenter.shared.post(title: "Veylit runs from its install disk", detail: "Quit it, eject the disk, and open Veylit from Applications.", kind: "alert") }
+            }
+        }
         Activities.shared.restoreShelf()
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()

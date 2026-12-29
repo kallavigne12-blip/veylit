@@ -146,10 +146,11 @@ final class BrainModel {
             // What you answered since leaves by itself.
             func key(_ c: TextChat) -> String { TextCheck.mail(c, now: Date()).key }
             let open = Dictionary(waiting.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
-            var kept = texts.filter { open[$0.key] != nil && !$0.draft.isEmpty }
-            for i in kept.indices { if let last = open[kept[i].key]?.lines.last { kept[i].subject = TextCheck.ago(last.date, now: Date()) } }
-            setTexts(kept)
-            let new = Array(waiting.filter { !judged.contains(key($0)) }.prefix(15))
+            let kept = texts.filter { open[$0.key] != nil && !$0.draft.isEmpty }
+            // Claude only adds drafts. A text shows with or without one.
+            setTexts(TextCheck.shown(waiting, drafts: kept, now: Date()))
+            // The button asks about all of them again.
+            let new = Array(waiting.filter { c in !kept.contains { $0.key == key(c) } && (now || !judged.contains(key(c))) }.prefix(15))
             guard !new.isEmpty, now || MailCheck.isDue(textsAsked, now: Date(), opened: opened, every: Self.every) else { return }
             guard let program = CardFill.program() else { textProblem = "Claude Code isn't installed on this Mac."; return }
             textsAsked = Date()
@@ -157,7 +158,7 @@ final class BrainModel {
             guard Self.texts == mode else { return }
             guard let answer else { textProblem = "Claude didn't answer about your texts."; return }
             judged = Array((judged + new.map(key)).suffix(300))
-            setTexts(answer + kept)
+            setTexts(TextCheck.shown(waiting, drafts: answer + kept, now: Date()))
         }
     }
 

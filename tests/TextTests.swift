@@ -24,6 +24,10 @@ check(TextCheck.asks(unread("ok merci")) && TextCheck.asks(unread("👍")) && !T
 check(TextCheck.asks(chat("1", [line("Can you call me?", hours: 2), line("thanks")])), "a question before the thanks still waits")
 check(!TextCheck.asks(chat("g", [line("I'm bringing chips")], group: true)), "a group only with a question")
 
+var draft = TextCheck.mail(friend, why: "Asks if you come", draft: "Yes!", now: now); draft.subject = "old"
+let both = TextCheck.shown([friend, chat("2", [line("Call me later please")]), chat("3", [line("ok")])], drafts: [draft], now: now)
+check(both.map(\.draft) == ["Yes!", ""] && both[0].subject == "1 h ago" && both[1].why == "Call me later please", "a text shows with or without a draft")
+
 let question = TextCheck.question([friend, chat("2", [line("Your code is 123 456, see you at 8")])], now: now)
 check(question.contains("Conversation 1, with Alex") && question.contains("Me: hey") && question.contains("Them: You coming tonight?"), "the question")
 check(!question.contains("123 456") && question.contains("•••") && !question.contains("5145550123"), "without codes and numbers")
