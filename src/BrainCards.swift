@@ -67,7 +67,7 @@ private struct DayList: View {
             }
             .padding(.horizontal, Space.m).frame(maxHeight: .infinity)
         } else if slots.isEmpty {
-            HStack(spacing: Space.m) {
+            Button { BrainModel.openCalendar(DaySlot.next(of: events, now: now)?.start ?? now) } label: { HStack(spacing: Space.m) {
                 Image(systemName: "checkmark.circle").font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.focus).frame(width: 22)
                 Text("Nothing left today").font(.system(size: 13, weight: .medium)).fixedSize()
                 if let next = DaySlot.next(of: events, now: now) {
@@ -75,7 +75,8 @@ private struct DayList: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Space.m).frame(maxHeight: .infinity)
+            .padding(.horizontal, Space.m).frame(maxHeight: .infinity).contentShape(Rectangle()) }
+            .buttonStyle(.plain).help("Open Google Calendar")
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
@@ -89,16 +90,36 @@ private struct DayList: View {
 private struct SlotRow: View {
     let slot: DaySlot
     let now: Date
+    @State private var hover = false
 
     var body: some View {
         HStack(spacing: Space.m) {
-            switch slot {
-            case .event(let event): planned(event)
-            case .free(let from, let to): gap(from, to)
+            Button { BrainModel.openCalendar(day) } label: {
+                HStack(spacing: Space.m) {
+                    switch slot {
+                    case .event(let event): planned(event)
+                    case .free(let from, let to): gap(from, to)
+                    }
+                }
+                .frame(maxHeight: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Open this day in Google Calendar")
+            if case .event(let event) = slot, event.join != nil {
+                Button("Join") { BrainModel.open(event.join) }
+                    .buttonStyle(ChipButtonStyle(prominent: event.start.timeIntervalSince(now) < 900, tint: Ink.focus))
             }
         }
         .padding(.horizontal, Space.m)
         .frame(height: DayLayout.row)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hover ? Ink.fill : .clear))
+        .onHover { hover = $0 }
+    }
+
+    private var day: Date {
+        switch slot {
+        case .event(let event): return event.start
+        case .free(let from, _): return from
+        }
     }
 
     @ViewBuilder private func planned(_ event: BrainState.Event) -> some View {
@@ -116,10 +137,6 @@ private struct SlotRow: View {
             Text("\(DaySlot.length(event.end.timeIntervalSince(now))) left").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.focus)
         } else {
             Text(DaySlot.length(event.end.timeIntervalSince(event.start))).font(.system(size: 11)).foregroundStyle(Ink.tertiary)
-        }
-        if event.join != nil {
-            Button("Join") { BrainModel.open(event.join) }
-                .buttonStyle(ChipButtonStyle(prominent: event.start.timeIntervalSince(now) < 900, tint: Ink.focus))
         }
     }
 

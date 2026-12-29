@@ -19,6 +19,10 @@ check(shown.map(\.id) == ["for today", "late", "reading", "exam"], "dated cards,
 check(shown[0].due == at(12) && shown[1].due == at(12), "the Today list is for today, also without a date")
 check(shown.last?.link?.absoluteString == "https://trello.com/c/exam", "each one opens its card")
 
+print("Google Calendar")
+check(DaySlot.calendarLink(at(14, 9), now: at(12, 15), calendar: calendar)?.absoluteString == "https://calendar.google.com/calendar/r/day/2027/1/14", "opens the day")
+check(DaySlot.calendarLink(at(9), now: at(12, 15), calendar: calendar)?.absoluteString.hasSuffix("/2027/1/12") == true, "or today for something that began before")
+
 print("When to look")
 check(MailCheck.isDue(nil, now: at(12, 9), opened: false, calendar: calendar), "the first time")
 check(!MailCheck.isDue(at(12, 9), now: at(12, 9).addingTimeInterval(1800), opened: false, calendar: calendar) && MailCheck.isDue(at(12, 9), now: at(12, 10), opened: false, calendar: calendar), "once an hour")

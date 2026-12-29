@@ -200,4 +200,11 @@ final class BrainModel {
         guard let link, ["https", "sms"].contains(link.scheme?.lowercased()) else { return }
         NSWorkspace.shared.open(link)
     }
+
+    /// Google Calendar, in Chrome when it's there and in your usual browser when it isn't.
+    static func openCalendar(_ date: Date) {
+        guard let link = DaySlot.calendarLink(date, now: Date()) else { return }
+        guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { return open(link) }
+        NSWorkspace.shared.open([link], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
+    }
 }

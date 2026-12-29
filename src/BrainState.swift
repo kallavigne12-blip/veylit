@@ -92,6 +92,14 @@ enum DaySlot: Equatable, Identifiable {
         return events.filter { !$0.allDay && $0.start >= tomorrow }.min { $0.start < $1.start }
     }
 
+    /// One day in Google Calendar. Something that began on an earlier day opens today.
+    static func calendarLink(_ date: Date, now: Date, calendar: Calendar = .current) -> URL? {
+        var days = Calendar(identifier: .gregorian)
+        days.timeZone = calendar.timeZone
+        let d = days.dateComponents([.year, .month, .day], from: max(date, days.startOfDay(for: now)))
+        return URL(string: "https://calendar.google.com/calendar/r/day/\(d.year!)/\(d.month!)/\(d.day!)")
+    }
+
     /// Deadlines that are still ahead, or due today, soonest first.
     static func ahead(_ deadlines: [BrainState.Deadline], now: Date, calendar: Calendar = .current) -> [BrainState.Deadline] {
         deadlines.filter { $0.due >= calendar.startOfDay(for: now) }.sorted { $0.due < $1.due }
