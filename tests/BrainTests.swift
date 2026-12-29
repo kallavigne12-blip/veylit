@@ -78,6 +78,18 @@ func runTests() throws {
     check(keys.contains { $0.keyEquivalent == "v" && $0.action == #selector(NSText.paste(_:)) && $0.target == nil && $0.keyEquivalentModifierMask == .command }, "⌘V reaches the text boxes in Settings")
     check(!P.drop && !IslandTab.bar.contains(.drop) && IslandTab.bar.contains(.shelf), "no Drop, and the Shelf stays")
     check(CardCalendar.allows(.notDetermined, granted: true) && !CardCalendar.allows(.notDetermined, granted: false) && !CardCalendar.allows(.denied, granted: true), "a yes counts at once, and a later no wins")
+    island.mode = .expanded; island.tab = IslandTab.bar[0]
+    island.step(-1)
+    check(island.tab == IslandTab.bar.last, "the arrows go around")
+    island.step(1)
+    check(island.tab == IslandTab.bar[0], "both ways")
+    island.tab = .note; island.step(1)
+    check(island.tab == IslandTab.bar[0], "and start from the note")
+    island.mode = .compact; island.step(1)
+    check(island.tab == IslandTab.bar[0], "not while it is closed")
+    media.active = true; media.bundleID = "com.google.Chrome"
+    check(!LockCards.showsMedia, "no browser video on the lock screen")
+    media.active = false; media.bundleID = ""
     print("PASS: free time, deadlines, and Now Playing")
     exit(0)
 }

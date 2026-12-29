@@ -40,7 +40,8 @@ final class LockCards {
         }
     }
 
-    static var showsMedia: Bool { MediaModel.shared.active && !Activities.shared.privacy }
+    /// Music only: a video you left in a browser is of no use on a locked screen.
+    static var showsMedia: Bool { MediaModel.shared.active && !MediaModel.shared.isBrowser && !Activities.shared.privacy }
     private var hasContent: Bool {
         Self.showsMedia || Activities.shared.hasTimer || LiveCenter.shared.alarmRinging || LiveCenter.shared.alarmDate != nil
     }

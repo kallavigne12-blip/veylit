@@ -216,11 +216,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// MARK: - Global shortcuts (⌃⌥Space, ⌃⌥N, ⌃⌥P, ⌃⌥V, ⌃⌥Z)
+// MARK: - Global shortcuts (⌃⌥Space, ⌃⌥N, ⌃⌥P, ⌃⌥V, ⌃⌥Z, and ⌃⌥← → while the island is open)
 
 final class HotKeys {
     private var handler: EventHandlerRef?
     private var keys: [EventHotKeyRef] = []
+    /// The arrows are only taken while the island is open, so other apps keep them the rest of the time.
+    private static var arrowKeys: [EventHotKeyRef] = []
+    private static var started = false
+
+    static func arrows(_ on: Bool) {
+        for key in arrowKeys { UnregisterEventHotKey(key) }
+        arrowKeys = []
+        guard on, started else { return }
+        for (id, key) in [(UInt32(6), UInt32(kVK_LeftArrow)), (7, UInt32(kVK_RightArrow))] {
+            var ref: EventHotKeyRef?
+            if RegisterEventHotKey(key, modifiers, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { arrowKeys.append(ref) }
+        }
+    }
 
     static func perform(_ id: UInt32) {
         Task { @MainActor in
@@ -230,6 +243,8 @@ final class HotKeys {
             case 3: PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() }
             case 4: ClipboardController.shared.toggle()
             case 5: RecentsModel.shared.undoLast()
+            case 6: IslandModel.shared.step(-1)
+            case 7: IslandModel.shared.step(1)
             default: break
             }
         }
@@ -246,6 +261,7 @@ final class HotKeys {
             HotKeys.perform(id.id)
             return noErr
         }, 1, &spec, nil, &handler)
+        Self.started = true
         for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z))] {
             var ref: EventHotKeyRef?
             if RegisterEventHotKey(key, Self.modifiers, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }

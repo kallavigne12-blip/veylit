@@ -143,7 +143,7 @@ enum Space {
 final class IslandModel {
     static let shared = IslandModel()
 
-    var mode: IslandMode = .compact
+    var mode: IslandMode = .compact { didSet { if (mode == .expanded) != (oldValue == .expanded) { HotKeys.arrows(mode == .expanded) } } }
     var pinned = false
     var tab: IslandTab = .media
     var hovering = false
@@ -334,6 +334,19 @@ final class IslandModel {
         tabForward = (all.firstIndex(of: newTab) ?? 0) > (all.firstIndex(of: tab) ?? 0)
         userChoseTab = true
         withAnimation(Motion.pick(Motion.morph)) { tab = newTab }
+    }
+
+    /// ⌃⌥← and ⌃⌥→: the next tab in the bar, going around.
+    func step(_ by: Int) {
+        let bar = IslandTab.bar
+        guard mode == .expanded, !bar.isEmpty else { return }
+        // From a tab that isn't in the bar, such as the note, start at the end you're heading from.
+        let at = bar.firstIndex(of: tab) ?? (by > 0 ? -1 : 0)
+        let next = bar[(at + by + bar.count) % bar.count]
+        guard next != tab else { return }
+        userChoseTab = true
+        tabForward = by > 0
+        withAnimation(Motion.pick(Motion.morph)) { tab = next }
     }
 
     func setStyle(_ newStyle: IslandStyle) {
