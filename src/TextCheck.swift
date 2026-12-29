@@ -19,6 +19,32 @@ struct TextChat: Equatable, Sendable {
     var lines: [TextLine]
 }
 
+/// What Claude said about a conversation, and why. Your corrections teach it for next time.
+struct TextVerdict: Codable, Equatable, Sendable {
+    /// The conversation up to its latest message.
+    var key: String
+    var from: String
+    /// What they wrote since your last text, shortened and without codes.
+    var words: String
+    var needs: Bool
+    var why: String
+    var time: Date
+    /// You said the opposite, so this is a lesson now.
+    var fixed = false
+
+    var lesson: String {
+        let claude = why.isEmpty ? "" : ", although you said \"\(CardFill.oneLine(why))\""
+        return "\"\(words)\" -> \(needs ? "needs a response" : "needs no response")\(claude)"
+    }
+
+    /// The newest hundred and fifty, and the last forty lessons whatever their age. The newest word on a conversation counts.
+    static func add(_ new: [TextVerdict], to all: [TextVerdict]) -> [TextVerdict] {
+        let keys = Set(new.map(\.key)), every = all.filter { !keys.contains($0.key) } + new
+        let lessons = Set(every.filter(\.fixed).suffix(40).map(\.key)), recent = Set(every.filter { !$0.fixed }.suffix(150).map(\.key))
+        return every.filter { lessons.contains($0.key) || recent.contains($0.key) }
+    }
+}
+
 enum TextCheck {
     enum Mode: String { case off, names, drafts }
 
@@ -79,6 +105,7 @@ enum TextCheck {
     - No for a chat that has come to its end, thanks, a reaction, a joke, an ad, a code or an automatic message. In a group, yes only
       if it is for Me or asks everybody.
     - When you hesitate about a person, say yes. When you hesitate about a group, say no.
+    - Past corrections show what Me counts as waiting. Follow them for a similar message, before the test above.
     - Answer once for every conversation, also the ones that need nothing.
     - chat: the number of the conversation.
     - why: under 60 characters. If it needs a response, what they want, starting with a verb, like "Asks if you come tonight". If not,
@@ -99,13 +126,19 @@ enum TextCheck {
          "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk"]
     }
 
-    static func question(_ chats: [TextChat], now: Date, calendar: Calendar = .current) -> String {
+    static func question(_ chats: [TextChat], lessons: [TextVerdict] = [], now: Date, calendar: Calendar = .current) -> String {
         let stamp = CardFill.stamp("EEE yyyy-MM-dd HH:mm", calendar)
-        return "Now: \(stamp.string(from: now))\n" + chats.enumerated().map { i, c in
+        return "Now: \(stamp.string(from: now))\n" + (lessons.isEmpty ? "" : "\nPast corrections:\n" + lessons.map { "- \($0.lesson)\n" }.joined()) + chats.enumerated().map { i, c in
             "\nConversation \(i + 1), \(c.group ? "a group" : "with \(CardFill.oneLine(c.name))"):\n" + c.lines.suffix(10).map {
                 "\(stamp.string(from: $0.date)) \($0.mine ? "Me" : c.group ? CardFill.oneLine($0.who) : "Them"): \(String(CardFill.oneLine(hideCodes($0.words)).prefix(300)))"
             }.joined(separator: "\n")
         }.joined(separator: "\n")
+    }
+
+    /// What they wrote since your last text, for the lessons.
+    static func since(_ chat: TextChat) -> String {
+        let lines = chat.lines.reversed().prefix { !$0.mine }.reversed().map { hideCodes($0.words) }
+        return CardFill.oneLine(String(lines.joined(separator: " / ").replacingOccurrences(of: "\"", with: "'").suffix(200)))
     }
 
     /// Sign-in codes never leave the Mac.
@@ -127,8 +160,8 @@ enum TextCheck {
                        left: real.filter { !$0.needs }.map { mail(chats[$0.chat - 1], why: CardFill.oneLine($0.why), now: now) })
     }
 
-    static func ask(_ chats: [TextChat], program: String, model: String, now: Date = Date(), seconds: Double = 120) async -> Verdict? {
-        guard let data = await CardFill.run(Data(question(chats, now: now).utf8), program: program, arguments: arguments(model: model), mail: false, seconds: seconds, kind: .mail) else { return nil }
+    static func ask(_ chats: [TextChat], lessons: [TextVerdict] = [], program: String, model: String, now: Date = Date(), seconds: Double = 120) async -> Verdict? {
+        guard let data = await CardFill.run(Data(question(chats, lessons: lessons, now: now).utf8), program: program, arguments: arguments(model: model), mail: false, seconds: seconds, kind: .mail) else { return nil }
         return read(data, chats, now: now)
     }
 

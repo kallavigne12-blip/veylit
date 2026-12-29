@@ -24,6 +24,12 @@ check(TextCheck.asks(friend) && !TextCheck.asks(chat("1", [line("Ok merci!")])) 
 check(TextCheck.asks(chat("1", [line("Can you call me?", hours: 2), line("thanks")])), "a question before the thanks still waits")
 check(!TextCheck.asks(chat("g", [line("I'm bringing chips")], group: true)), "a group only with a question")
 
+func verdict(_ n: Int, fixed: Bool = false, needs: Bool = false) -> TextVerdict { TextVerdict(key: "k\(n)", from: "Alex", words: "bring the charger", needs: needs, why: "Only shares a plan", time: now, fixed: fixed) }
+let many = TextVerdict.add((1..<200).map { verdict($0) }, to: [verdict(0, fixed: true)])
+check(many.count == 151 && many[0].fixed && TextVerdict.add([verdict(5, fixed: true, needs: true)], to: [verdict(5)]) == [verdict(5, fixed: true, needs: true)], "keeps the lessons, and your word is the last")
+check(TextCheck.question([friend], lessons: [verdict(1, fixed: true, needs: true)], now: now).contains("- \"bring the charger\" -> needs a response, although you said \"Only shares a plan\""), "Claude sees what you corrected")
+check(TextCheck.since(chat("1", [line("old"), line("me", mine: true), line("Your code is 123456"), line("say \"hi\"")])) == "Your code is ••• / say 'hi'", "a lesson has no codes")
+
 let question = TextCheck.question([friend, chat("2", [line("Your code is 123 456, see you at 8")])], now: now)
 check(question.contains("Conversation 1, with Alex") && question.contains("Me: hey") && question.contains("Them: You coming tonight?"), "the question")
 check(!question.contains("123 456") && question.contains("•••") && !question.contains("5145550123"), "without codes and numbers")

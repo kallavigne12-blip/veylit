@@ -457,12 +457,22 @@ private struct TodayPane: View {
                 if needsTexts != "off", BrainModel.shared.textsBlocked { Button("Turn On Full Disk Access…") { BrainModel.openDiskAccess() } }
                 if needsTexts != "off", !BrainModel.shared.textsLeftOut.isEmpty {
                     DisclosureGroup("Left out, and why: \(BrainModel.shared.textsLeftOut.count)") {
-                        ForEach(BrainModel.shared.textsLeftOut) { one in LabeledContent(one.from) { Text(one.why).foregroundStyle(.secondary).lineLimit(2) } }
+                        ForEach(BrainModel.shared.textsLeftOut) { one in
+                            LabeledContent {
+                                if needsTexts == "drafts" { Button("It Needs Me") { BrainModel.shared.correct(one, needs: true) }.help("Moves it to Needs You, and Claude learns from it") }
+                            } label: { Text(one.from); Text(one.why).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+                if needsTexts == "drafts" {
+                    LabeledContent("Learned from your corrections") {
+                        if BrainModel.shared.textLessons == 0 { Text("Nothing yet").foregroundStyle(.secondary) }
+                        else { Button("Forget \(BrainModel.shared.textLessons)") { BrainModel.shared.forgetTextLessons() } }
                     }
                 }
                 if needsTexts != "off", let problem = BrainModel.shared.textProblem { Text(problem).font(.caption).foregroundStyle(.secondary) }
             } footer: {
-                Text("Veylit only reads the Messages app on this Mac, and never sends a text. macOS needs you to turn on Full Disk Access, which also lets an app read your other files. Without AI, nothing leaves this Mac. With drafts, Claude decides who needs a response, and gets the last ten messages of the conversations that wait, including what the other person wrote.")
+                Text("Veylit only reads the Messages app on this Mac, and never sends a text. macOS needs you to turn on Full Disk Access, which also lets an app read your other files. Without AI, nothing leaves this Mac. With drafts, Claude decides who needs a response, and gets the last ten messages of the conversations that wait, including what the other person wrote. Its reasons stay on this Mac, and your last forty corrections go with each question, with the words of those texts.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

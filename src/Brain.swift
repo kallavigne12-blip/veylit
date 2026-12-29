@@ -31,8 +31,9 @@ final class BrainModel {
     private(set) var problem: String?
 
     private(set) var textProblem: String?
-    /// Who was left out, with the reason. Shown in Settings, and never saved on the disk.
-    private var leftOut: [BrainState.Mail] = [], skipped: [BrainState.Mail] = []
+    /// Who was left out, with the reason. Shown in Settings.
+    private var leftOut: [BrainState.Mail] = []
+    private var skipped: [BrainState.Mail] = []
     var textsLeftOut: [BrainState.Mail] { leftOut + skipped }
     /// Messages and notifications may only be read once you turn on Full Disk Access.
     private(set) var textsBlocked = false
@@ -42,8 +43,9 @@ final class BrainModel {
     @ObservationIgnored private var textsRead = Date.distantPast
     @ObservationIgnored private var textsAsked: Date?
     @ObservationIgnored private var readingTexts = false
-    /// Conversations Claude has already looked at, up to their latest message. They cost nothing again.
-    @ObservationIgnored private var judged: [String] = P.defaults.stringArray(forKey: "textsAsked2") ?? [] { didSet { P.set(judged, "textsAsked2") } }
+    /// What Claude said about each conversation, up to its latest message, and your corrections.
+    private var verdicts: [TextVerdict] = []
+    var textLessons: Int { verdicts.filter(\.fixed).count }
     @ObservationIgnored private var pretending = false
     @ObservationIgnored private var cardsRead = Date.distantPast
     @ObservationIgnored private var readingCards = false
@@ -54,11 +56,13 @@ final class BrainModel {
     static var texts: TextCheck.Mode { TextCheck.Mode(rawValue: P.defaults.string(forKey: "needsTexts") ?? "") ?? .off }
     private static var every: Int { P.defaults.object(forKey: "mailEvery") as? Int ?? 1 }
     private static var textFile: URL { P.support("Brain").appendingPathComponent("texts.json") }
+    private static var verdictFile: URL { P.support("Brain").appendingPathComponent("text-verdicts.json") }
     private static var file: URL { P.support("Brain").appendingPathComponent("mails.json") }
 
     func start() {
         if let data = try? Data(contentsOf: Self.file) { found = (try? JSONDecoder().decode([BrainState.Mail].self, from: data)) ?? [] }
         if Self.texts == .drafts, let data = try? Data(contentsOf: Self.textFile) { texts = (try? JSONDecoder().decode([BrainState.Mail].self, from: data)) ?? [] }
+        if Self.texts == .drafts, let data = try? Data(contentsOf: Self.verdictFile) { verdicts = (try? JSONDecoder().decode([TextVerdict].self, from: data)) ?? [] }
         tried = checked
         UsageModel.shared.start()
         let t = Timer(timeInterval: 60, repeats: true) { _ in MainActor.assumeIsolated { BrainModel.shared.tick() } }
@@ -141,7 +145,12 @@ final class BrainModel {
             guard Self.texts == mode else { return }
             let waiting: [TextChat]
             switch read {
-            case .success(let all): textsBlocked = false; textProblem = nil; waiting = TextCheck.waiting(all, now: Date()); skipped = TextCheck.skipped(all, now: Date())
+            case .success(let all):
+                textsBlocked = false; textProblem = nil
+                // A stranger you said you want to answer counts too.
+                let wanted = Set(verdicts.filter { $0.fixed && $0.needs }.map(\.key)), usual = TextCheck.waiting(all, now: Date()), out = TextCheck.skipped(all, now: Date())
+                waiting = usual + all.filter { c in out.contains { $0.id == "text " + c.id && wanted.contains($0.key) } }
+                skipped = out.filter { !wanted.contains($0.key) }
             case .failure(TextStore.Failure.noAccess): textsBlocked = true; textProblem = "Veylit can't read your texts yet."; setTexts([]); return
             case .failure: textProblem = "Your texts couldn't be read."; return
             }
@@ -156,21 +165,29 @@ final class BrainModel {
             func still(_ all: [BrainState.Mail]) -> [BrainState.Mail] {
                 all.compactMap { old in open[old.key]?.lines.last.map { last in var new = old; new.subject = TextCheck.ago(last.date, now: Date()); return new } }
             }
-            let kept = still(texts), left = still(leftOut)
+            let kept = still(texts)
+            func left() -> [BrainState.Mail] {
+                waiting.compactMap { c in verdicts.first { $0.key == key(c) && !$0.needs }.map { TextCheck.mail(c, why: $0.fixed ? "You said it needs no answer" : $0.why, now: Date()) } }
+            }
             setTexts(kept)
-            if left != leftOut { leftOut = left }
-            // The button asks again about the ones that were left out.
-            let new = Array(waiting.filter { c in !kept.contains { $0.key == key(c) } && (now || !judged.contains(key(c))) }.prefix(15))
+            let out = left()
+            if out != leftOut { leftOut = out }
+            // The button asks again about the ones that were left out, but never about what you decided.
+            let new = Array(waiting.filter { c in !kept.contains { $0.key == key(c) } && !verdicts.contains { $0.key == key(c) && ($0.fixed || !now) } }.prefix(15))
             guard !new.isEmpty, now || MailCheck.isDue(textsAsked, now: Date(), opened: opened, every: Self.every) else { return }
             guard let program = CardFill.program() else { textProblem = "Claude Code isn't installed on this Mac."; return }
             textsAsked = Date()
-            let answer = await TextCheck.ask(new, program: program, model: P.defaults.string(forKey: "mailModel") ?? "sonnet")
+            let answer = await TextCheck.ask(new, lessons: verdicts.filter(\.fixed), program: program, model: P.defaults.string(forKey: "mailModel") ?? "sonnet")
             guard Self.texts == mode else { return }
             guard let answer else { textProblem = "Claude didn't answer about your texts."; return }
-            judged = Array((judged + new.map(key)).suffix(300))
-            setTexts(answer.needs + kept)
-            let asked = Set(new.map(key))
-            leftOut = answer.left + left.filter { !asked.contains($0.key) }
+            let words = Dictionary(new.map { (key($0), TextCheck.since($0)) }, uniquingKeysWith: { a, _ in a })
+            func said(_ all: [BrainState.Mail], _ needs: Bool) -> [TextVerdict] { all.map { TextVerdict(key: $0.key, from: $0.from, words: words[$0.key] ?? "", needs: needs, why: $0.why, time: Date()) } }
+            // What you corrected while Claude was thinking stays.
+            let mine = Set(verdicts.filter(\.fixed).map(\.key))
+            setVerdicts(TextVerdict.add((said(answer.needs, true) + said(answer.left, false)).filter { !mine.contains($0.key) }, to: verdicts))
+            let there = Set(texts.map(\.key))
+            setTexts(answer.needs.filter { !there.contains($0.key) && !mine.contains($0.key) } + texts)
+            leftOut = left()
         }
     }
 
@@ -192,6 +209,26 @@ final class BrainModel {
 
     func messengerChanged() { notes = []; messengerBlocked = false; messengerProblem = nil; checkMessenger() }
 
+    private func setVerdicts(_ new: [TextVerdict]) { verdicts = new; Self.write(new, to: Self.verdictFile) }
+
+    /// You know better: Claude remembers it for similar texts.
+    func correct(_ mail: BrainState.Mail, needs: Bool) {
+        guard Self.texts == .drafts, mail.isText else { return }
+        var one = verdicts.first { $0.key == mail.key } ?? TextVerdict(key: mail.key, from: mail.from, words: CardFill.oneLine(mail.why), needs: !needs, why: "", time: Date())
+        one.needs = needs; one.fixed = true; one.time = Date()
+        setVerdicts(TextVerdict.add([one], to: verdicts))
+        if needs {
+            var back = mail
+            if !one.words.isEmpty { back.why = one.words }
+            hidden.removeAll { $0 == mail.key }
+            leftOut.removeAll { $0.key == mail.key }
+            skipped.removeAll { $0.key == mail.key }
+            setTexts([back] + texts.filter { $0.key != mail.key })
+        } else { setTexts(texts.filter { $0.key != mail.key }) }
+    }
+
+    func forgetTextLessons() { setVerdicts(verdicts.filter { !$0.fixed }) }
+
     private func setTexts(_ new: [BrainState.Mail]) {
         guard new != texts else { return }
         withAnimation(Motion.smooth) { texts = new }
@@ -201,8 +238,9 @@ final class BrainModel {
 
     /// Another choice in Settings: start again, and keep nothing of the old one.
     func textsChanged() {
-        texts = []; leftOut = []; skipped = []; judged = []; textProblem = nil; textsBlocked = false; textsAsked = nil
+        texts = []; leftOut = []; skipped = []; verdicts = []; textProblem = nil; textsBlocked = false; textsAsked = nil
         try? FileManager.default.removeItem(at: Self.textFile)
+        try? FileManager.default.removeItem(at: Self.verdictFile)
         checkTexts(opened: true, now: true)
     }
 
@@ -217,7 +255,7 @@ final class BrainModel {
 
     private func save() { Self.write(found, to: Self.file) }
 
-    private static func write(_ mails: [BrainState.Mail], to file: URL) {
+    private static func write<T: Encodable>(_ mails: [T], to file: URL) {
         let folder = file.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         guard let data = try? JSONEncoder().encode(mails) else { return }

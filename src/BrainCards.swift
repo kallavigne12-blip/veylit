@@ -331,7 +331,8 @@ private struct DraftView: View {
             .padding(Space.m).frame(maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.well))
             HStack(spacing: Space.s) {
-                Button("No Answer Needed") { BrainModel.shared.hide(mail); back() }.buttonStyle(ChipButtonStyle()).help("Hides it, until they write again")
+                Button("No Answer Needed") { BrainModel.shared.correct(mail, needs: false); BrainModel.shared.hide(mail); back() }.buttonStyle(ChipButtonStyle())
+                    .help(mail.isText && BrainModel.texts == .drafts ? "Hides it, and Claude learns from it" : "Hides it, until they write again")
                 Spacer(minLength: 0)
                 if mail.link != nil {
                     Button(mail.messenger == true ? "Open Messenger" : mail.isText ? "Open in Messages" : "Open in Gmail") {
