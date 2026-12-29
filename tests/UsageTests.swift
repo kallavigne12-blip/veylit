@@ -78,6 +78,10 @@ check(close(tight.reduce(0) { $0 + $1.share }, 20) && tight.allSatisfy { $0.shar
 check(UsageMath.rows([], week: UsageWeek(percent: 0, resets: week.resets, read: later), rate: nil, now: later).allSatisfy { $0.share == 0 && $0.dots() == (0, 0) }, "an empty week")
 check(UsageRow(key: "x", share: 60).dots() == (25, 0) && UsageRow(key: "x", share: 0.3).dots() == (1, 0), "the ends of a row")
 
+let big = [UsageRow(key: "x", share: 40), UsageRow(key: "y", share: 12, usual: 4)]
+check(UsageRow.each(rows) == 1 && UsageRow.each(big) == 2 && UsageRow.each([UsageRow(key: "x", share: 90)]) == 4, "a dot grows when a row gets too long")
+check(big[0].dots(each: 2) == (20, 0) && big[1].dots(each: 2) == (2, 4), "every row with the same dots")
+
 // The places.
 let begun = UsageMath.order(rows + [UsageRow(key: "/w/b", share: 3)], saved: [])
 check(begun.saved == ["/w/first-app", "rest", "/w/b", "mail", "cards"], "the first order: \(begun.saved)")
