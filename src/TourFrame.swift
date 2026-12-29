@@ -135,7 +135,7 @@ struct TourFrame: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 3) { Text("53%").fixedSize().font(.system(size: 8.5, weight: .semibold)); Image(systemName: "battery.50percent").font(.system(size: 9)) }
                     .padding(.horizontal, 6).frame(height: 17).background(Capsule().fill(battery ? Ink.selected : Ink.well))
-                ForEach(["pin.fill", "gearshape.fill"], id: \.self) { Image(systemName: $0).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Ink.secondary) }
+                ForEach(["pin.fill"], id: \.self) { Image(systemName: $0).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Ink.secondary) }
             }
             .padding(.top, 5)
             inside().frame(maxHeight: .infinity)

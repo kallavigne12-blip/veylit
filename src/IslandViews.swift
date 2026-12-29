@@ -451,11 +451,13 @@ struct IslandHeader: View {
                 .buttonStyle(IconButtonStyle(size: 26))
                 .help("Shortcuts and gestures").accessibilityLabel("Shortcuts and gestures")
             }
-            Button { AppDelegate.shared?.openSettings() } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
+            if Fork.showsCog {
+                Button { AppDelegate.shared?.openSettings() } label: {
+                    Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
+                }
+                .buttonStyle(IconButtonStyle(size: 26))
+                .help("Veylit Settings")
             }
-            .buttonStyle(IconButtonStyle(size: 26))
-            .help("Veylit Settings")
         }
     }
 }
