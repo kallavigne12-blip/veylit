@@ -91,6 +91,7 @@ those, download the latest version once by hand.
   right now: the meeting about to start, the ride arriving, the song playing.
 - **Pets.** Pick a cat, dog, wolf, parrot, bunny or penguin in Settings, Island. Each one crosses the notch
   in its own way, keeps its own habits, and curls up when you're away. Off until you choose one.
+- **Texts that wait.** Needs You can also show who waits for an answer in Messages. Off until you turn it on, reads only, and never sends.
 - **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. Settings › General lists them.
 - **Locked screen.** A live sky that follows the sun, the moon and the weather, with the news, what's next and what
   happened while you were away. Your calendar only shows as Class or Busy. Press a key and it steps aside for your password.

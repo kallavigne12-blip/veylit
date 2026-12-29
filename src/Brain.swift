@@ -2,6 +2,7 @@
 //
 // Events come from macOS Calendar the moment they change (CalendarEngine reads them). Deadlines come from your Trello
 // board, with the key you gave the note. Emails come from Claude, which searches your Gmail (MailCheck.swift).
+// Text messages come from the Messages app on this Mac, if you turn that on (TextStore.swift and TextCheck.swift).
 // The mails are kept in a file only you can read, so they are there after a restart. Nothing here is in the repository.
 
 import AppKit
@@ -17,7 +18,9 @@ final class BrainModel {
     private var found: [BrainState.Mail] = []
     /// Conversations you hid, until something new arrives in them.
     private var hidden: [String] = P.defaults.stringArray(forKey: "mailHidden") ?? [] { didSet { P.set(hidden, "mailHidden") } }
-    var mails: [BrainState.Mail] { found.filter { !hidden.contains($0.key) } }
+    private var texts: [BrainState.Mail] = []
+    /// Texts and emails that wait for you.
+    var mails: [BrainState.Mail] { (texts + found).filter { !hidden.contains($0.key) } }
 
     private(set) var checking = false
     /// The last time Claude really looked.
@@ -25,17 +28,29 @@ final class BrainModel {
     /// Why the last look didn't work.
     private(set) var problem: String?
 
+    private(set) var textProblem: String?
+    /// Messages may only be read once you turn on Full Disk Access.
+    private(set) var textsBlocked = false
     @ObservationIgnored private var tried: Date?
+    @ObservationIgnored private var textsRead = Date.distantPast
+    @ObservationIgnored private var textsAsked: Date?
+    @ObservationIgnored private var readingTexts = false
+    /// Conversations Claude has already looked at, up to their latest message. They cost nothing again.
+    @ObservationIgnored private var judged: [String] = P.defaults.stringArray(forKey: "textsJudged") ?? [] { didSet { P.set(judged, "textsJudged") } }
     @ObservationIgnored private var pretending = false
     @ObservationIgnored private var cardsRead = Date.distantPast
     @ObservationIgnored private var readingCards = false
     @ObservationIgnored private var timer: Timer?
 
     static var wantsMail: Bool { P.bool("needsMail", true) }
+    static var texts: TextCheck.Mode { TextCheck.Mode(rawValue: P.defaults.string(forKey: "needsTexts") ?? "") ?? .off }
+    private static var every: Int { P.defaults.object(forKey: "mailEvery") as? Int ?? 1 }
+    private static var textFile: URL { P.support("Brain").appendingPathComponent("texts.json") }
     private static var file: URL { P.support("Brain").appendingPathComponent("mails.json") }
 
     func start() {
         if let data = try? Data(contentsOf: Self.file) { found = (try? JSONDecoder().decode([BrainState.Mail].self, from: data)) ?? [] }
+        if Self.texts == .drafts, let data = try? Data(contentsOf: Self.textFile) { texts = (try? JSONDecoder().decode([BrainState.Mail].self, from: data)) ?? [] }
         tried = checked
         UsageModel.shared.start()
         let t = Timer(timeInterval: 60, repeats: true) { _ in MainActor.assumeIsolated { BrainModel.shared.tick() } }
@@ -47,14 +62,19 @@ final class BrainModel {
 
     private func tick() {
         readCards(after: 300)
-        if !P.testCopy, !LockCards.isLocked, !Activities.shared.privacy, MailCheck.isDue(tried, now: Date(), opened: false, every: P.defaults.object(forKey: "mailEvery") as? Int ?? 1) { checkMail() }
+        if !P.testCopy, !LockCards.isLocked, !Activities.shared.privacy, MailCheck.isDue(tried, now: Date(), opened: false, every: Self.every) { checkMail() }
+        if !LockCards.isLocked { checkTexts(opened: false) }
         if !LockCards.isLocked { UsageModel.shared.refresh() }
     }
 
     /// The Today tab opened.
     func openedDay() { guard !pretending else { return }; CalendarEngine.shared.refresh(); readCards(after: 15) }
     /// The Needs You tab opened.
-    func openedMail() { if !pretending, MailCheck.isDue(tried, now: Date(), opened: true) { checkMail() } }
+    func openedMail() {
+        guard !pretending else { return }
+        if MailCheck.isDue(tried, now: Date(), opened: true) { checkMail() }
+        checkTexts(opened: true)
+    }
 
     // MARK: the day
 
@@ -99,6 +119,56 @@ final class BrainModel {
         }
     }
 
+    // MARK: the texts
+
+    /// Reading them here is free, so that happens often. Claude is only asked about new messages, as often as for your mail.
+    func checkTexts(opened: Bool, now: Bool = false) {
+        let mode = Self.texts
+        guard mode != .off, !P.testCopy, !pretending, !readingTexts, !Activities.shared.privacy, now || Date().timeIntervalSince(textsRead) >= (opened ? 10 : 240) else { return }
+        readingTexts = true; textsRead = Date()
+        Task {
+            defer { readingTexts = false }
+            let read = await Task.detached(priority: .utility) { Result { try TextStore.chats() } }.value
+            guard Self.texts == mode else { return }
+            let waiting: [TextChat]
+            switch read {
+            case .success(let all): textsBlocked = false; textProblem = nil; waiting = TextCheck.waiting(all, now: Date())
+            case .failure(TextStore.Failure.noAccess): textsBlocked = true; textProblem = "Veylit can't read your texts yet."; setTexts([]); return
+            case .failure: textProblem = "Your texts couldn't be read."; return
+            }
+            if mode == .names { setTexts(waiting.filter(TextCheck.asks).prefix(8).map { TextCheck.mail($0, now: Date()) }); return }
+            // What you answered since leaves by itself.
+            func key(_ c: TextChat) -> String { TextCheck.mail(c, now: Date()).key }
+            let open = Dictionary(waiting.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
+            var kept = texts.filter { open[$0.key] != nil && !$0.draft.isEmpty }
+            for i in kept.indices { if let last = open[kept[i].key]?.lines.last { kept[i].subject = TextCheck.ago(last.date, now: Date()) } }
+            setTexts(kept)
+            let new = Array(waiting.filter { !judged.contains(key($0)) }.prefix(15))
+            guard !new.isEmpty, now || MailCheck.isDue(textsAsked, now: Date(), opened: opened, every: Self.every) else { return }
+            guard let program = CardFill.program() else { textProblem = "Claude Code isn't installed on this Mac."; return }
+            textsAsked = Date()
+            let answer = await TextCheck.ask(new, program: program, model: P.defaults.string(forKey: "mailModel") ?? "sonnet")
+            guard Self.texts == mode else { return }
+            guard let answer else { textProblem = "Claude didn't answer about your texts."; return }
+            judged = Array((judged + new.map(key)).suffix(300))
+            setTexts(answer + kept)
+        }
+    }
+
+    private func setTexts(_ new: [BrainState.Mail]) {
+        guard new != texts else { return }
+        withAnimation(Motion.smooth) { texts = new }
+        // Only drafts are worth keeping: the rest is read again at any time.
+        if Self.texts == .drafts { Self.write(new, to: Self.textFile) }
+    }
+
+    /// Another choice in Settings: start again, and keep nothing of the old one.
+    func textsChanged() {
+        texts = []; judged = []; textProblem = nil; textsBlocked = false; textsAsked = nil
+        try? FileManager.default.removeItem(at: Self.textFile)
+        checkTexts(opened: true, now: true)
+    }
+
     /// You don't want to answer this one.
     func hide(_ mail: BrainState.Mail) { withAnimation(Motion.smooth) { hidden = Array((hidden + [mail.key]).suffix(200)) } }
 
@@ -108,20 +178,26 @@ final class BrainModel {
         try? FileManager.default.removeItem(at: Self.file)
     }
 
-    private func save() {
-        let folder = Self.file.deletingLastPathComponent()
+    private func save() { Self.write(found, to: Self.file) }
+
+    private static func write(_ mails: [BrainState.Mail], to file: URL) {
+        let folder = file.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        guard let data = try? JSONEncoder().encode(found) else { return }
-        try? data.write(to: Self.file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.file.path)
+        guard let data = try? JSONEncoder().encode(mails) else { return }
+        try? data.write(to: file, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
     /// Made-up data, for tests/Pictures.swift.
     func pretend(_ e: [BrainState.Event], _ d: [BrainState.Deadline], _ m: [BrainState.Mail]) { pretending = true; events = e; deadlines = d; found = m; tried = Date(); checked = tried }
 
-    /// Only ordinary web links: they come from outside the app.
+    static func openDiskAccess() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
+    }
+
+    /// Only ordinary web links and conversations in Messages: they come from outside the app.
     static func open(_ link: URL?) {
-        guard let link, link.scheme?.lowercased() == "https" else { return }
+        guard let link, ["https", "sms"].contains(link.scheme?.lowercased()) else { return }
         NSWorkspace.shared.open(link)
     }
 }

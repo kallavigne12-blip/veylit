@@ -29,7 +29,10 @@ enum BrainState {
         /// One line on what they want.
         var why: String
         var draft: String
-        var link: URL? { CardFill.mailLink(id).flatMap { URL(string: $0) } }
+        /// For a text message: the number or address, or nothing for a group. Nil for an email.
+        var chat: String? = nil
+        var isText: Bool { chat != nil }
+        var link: URL? { isText ? TextCheck.link(chat) : CardFill.mailLink(id).flatMap { URL(string: $0) } }
         var key: String { id + " " + latest }
     }
 

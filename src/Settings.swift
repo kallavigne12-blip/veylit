@@ -420,6 +420,7 @@ private struct TodayPane: View {
     @AppStorage("iphoneActivities") private var iphone = true
     @AppStorage("clearShelf") private var clearShelf = true
     @AppStorage("needsMail") private var needsMail = true
+    @AppStorage("needsTexts") private var needsTexts = "off"
     var body: some View {
         let cal = CalendarModel.shared, live = LiveCenter.shared
         Form {
@@ -445,6 +446,17 @@ private struct TodayPane: View {
                     .onChange(of: needsMail) { _, on in if on { BrainModel.shared.checkMail() } else { BrainModel.shared.forgetMail() } }
             } header: { Text("Needs You") } footer: {
                 Text("Claude looks once an hour from 7 AM to 11 PM, and when you open the tab. It uses your Claude plan through Claude Code, so the mail it opens is sent to Claude. In Gmail it can only search and read. The drafts stay on this Mac, and only you can send them.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Picker("Text messages", selection: $needsTexts) {
+                    Text("Off").tag("off"); Text("Show who waits, without AI").tag("names"); Text("Show who waits, with drafts by Claude").tag("drafts")
+                }
+                .onChange(of: needsTexts) { _, _ in BrainModel.shared.textsChanged() }
+                if needsTexts != "off", BrainModel.shared.textsBlocked { Button("Turn On Full Disk Access…") { BrainModel.openDiskAccess() } }
+                if needsTexts != "off", let problem = BrainModel.shared.textProblem { Text(problem).font(.caption).foregroundStyle(.secondary) }
+            } footer: {
+                Text("Veylit only reads the Messages app on this Mac, and never sends a text. macOS needs you to turn on Full Disk Access, which also lets an app read your other files. Without AI, nothing leaves this Mac. With drafts, Claude gets the last ten messages of the conversations that wait, including what the other person wrote.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

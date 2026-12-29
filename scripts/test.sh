@@ -8,6 +8,7 @@
 #   tests/TrelloTests.swift      what is sent to Trello, checked without the internet, and the evening check
 #   tests/LockSkyTests.swift     the locked screen: sun and moon, weather, headlines, and a calendar that gives nothing away
 #   tests/UsageTests.swift       where the Claude plan goes: the week, the logs, the split and the dots
+#   tests/TextTests.swift        text messages that wait: who counts, what Claude gets, and reading the file
 #   tests/ReachTests.swift       following the pointer, and letting clicks through
 # ONLY=BrainTests runs that one alone.
 # ONLY=Pictures draws the tabs with made-up data into $PICTURES, or /tmp/veylit-pictures, without opening the app.
@@ -33,7 +34,7 @@ cd "$(dirname "$0")/.."
 TEST_DIR=$(mktemp -d /tmp/veylit-tests.XXXXXX)
 trap 'rm -rf "$TEST_DIR"' EXIT
 SOURCES=($(ls src/*.swift | grep -v '/main.swift$'))
-for t in ${=ONLY:-BrainTests MailTests CardNoteTests CardFillTests TrelloTests ReachTests ActivitiesTests DropTests StatsTests LightTests LockLightTests RecentTests NotesTests QuickShareTests SpacesTests ShelfTests SecondPlayerTests GlassTests UpdaterTests PetTests ClipSourceTests LockSkyTests UsageTests}; do
+for t in ${=ONLY:-BrainTests MailTests CardNoteTests CardFillTests TrelloTests ReachTests ActivitiesTests DropTests StatsTests LightTests LockLightTests RecentTests NotesTests QuickShareTests SpacesTests ShelfTests SecondPlayerTests GlassTests UpdaterTests PetTests ClipSourceTests LockSkyTests UsageTests TextTests}; do
   mkdir -p "$TEST_DIR/$t"
   cp "tests/$t.swift" "$TEST_DIR/$t/main.swift"
   echo "==> $t"

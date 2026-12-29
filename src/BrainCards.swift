@@ -191,8 +191,12 @@ struct NeedsCard: View {
                 DraftView(mail: mail) { withAnimation(Motion.snappy) { openID = nil } }
             } else if mails.isEmpty {
                 VStack(spacing: 6) {
-                    if !BrainModel.wantsMail {
-                        EmptyCard(symbol: "envelope", title: "Looking through your mail is off", detail: "Turn it on in Settings > Today & Alerts.")
+                    if !BrainModel.wantsMail, BrainModel.texts == .off {
+                        EmptyCard(symbol: "envelope", title: "Looking through your messages is off", detail: "Turn it on in Settings > Today & Alerts.")
+                    } else if brain.textsBlocked, brain.problem == nil {
+                        EmptyCard(symbol: "message", title: "Veylit can't read your texts yet", detail: "Turn on Full Disk Access for Veylit, then open Veylit again.", actionTitle: "Open System Settings", action: { BrainModel.openDiskAccess() })
+                    } else if !BrainModel.wantsMail {
+                        EmptyCard(symbol: "checkmark.circle", title: "Nobody is waiting on you", detail: brain.textProblem ?? "Texts that need your answer show up here.")
                     } else if brain.checking {
                         EmptyCard(symbol: "envelope", title: "Looking through your mail…", detail: "Claude is searching for people who wait for your answer. It takes a minute or two.")
                     } else if let problem = brain.problem {
@@ -200,7 +204,7 @@ struct NeedsCard: View {
                     } else if brain.checked == nil {
                         EmptyCard(symbol: "envelope", title: "Your mail hasn't been checked yet", detail: "Claude looks for people who wait for your answer.", actionTitle: "Check Now", action: { brain.checkMail() })
                     } else {
-                        EmptyCard(symbol: "checkmark.circle", title: "Nobody is waiting on you", detail: "Emails that need your answer show up here.")
+                        EmptyCard(symbol: "checkmark.circle", title: "Nobody is waiting on you", detail: BrainModel.texts == .off ? "Emails that need your answer show up here." : "Emails and texts that need your answer show up here.")
                     }
                     if BrainModel.wantsMail { MailFoot() }
                 }
@@ -214,7 +218,7 @@ struct NeedsCard: View {
                         }
                     }
                     .frame(height: Self.row * 3 + 12 - 6)
-                    MailFoot()
+                    if BrainModel.wantsMail { MailFoot() }
                 }
             }
         }
@@ -234,7 +238,7 @@ private struct MailFoot: View {
             Spacer(minLength: Space.s)
             if brain.checking { ProgressView().controlSize(.small) }
             else {
-                Button { brain.checkMail() } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold)) }
+                Button { brain.checkMail(); brain.checkTexts(opened: true, now: true) } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold)) }
                     .buttonStyle(IconButtonStyle(size: 24)).help("Check your mail now").accessibilityLabel("Check your mail now")
             }
         }
@@ -260,6 +264,9 @@ private struct MailRow: View {
             HStack(spacing: Space.m) {
                 Text(String(mail.from.prefix(1)).uppercased()).font(.system(size: 13, weight: .semibold, design: .rounded))
                     .frame(width: 30, height: 30).background(Circle().fill(Ink.selected))
+                    .overlay(alignment: .bottomTrailing) {
+                        if mail.isText { Image(systemName: "message.fill").font(.system(size: 9)).foregroundStyle(.green).offset(x: 2, y: 2).accessibilityLabel("Text message") }
+                    }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(mail.from).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
@@ -268,7 +275,7 @@ private struct MailRow: View {
                     Text(mail.why).font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Text("See Draft").font(.system(size: 12, weight: .semibold)).foregroundStyle(hover ? Ink.primary : Ink.secondary)
+                Text(mail.draft.isEmpty ? "Open" : "See Draft").font(.system(size: 12, weight: .semibold)).foregroundStyle(hover ? Ink.primary : Ink.secondary)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Ink.tertiary)
             }
             .padding(.horizontal, Space.m).frame(height: NeedsCard.row - 2)
@@ -291,13 +298,13 @@ private struct DraftView: View {
             HStack(spacing: Space.s) {
                 Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)) }
                     .buttonStyle(IconButtonStyle(size: 26, filled: true)).help("Back").accessibilityLabel("Back")
-                Text("Reply to \(mail.from)").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(mail.draft.isEmpty ? mail.from : "Reply to \(mail.from)").font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(mail.subject).font(.system(size: 12)).foregroundStyle(Ink.tertiary).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .frame(height: 26)
             ScrollView(.vertical) {
-                Text(mail.draft).font(.system(size: 13)).foregroundStyle(Ink.primary).textSelection(.enabled)
+                Text(mail.draft.isEmpty ? mail.why : mail.draft).font(.system(size: 13)).foregroundStyle(Ink.primary).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(Space.m).frame(maxHeight: .infinity)
@@ -306,15 +313,15 @@ private struct DraftView: View {
                 Button("No Answer Needed") { BrainModel.shared.hide(mail); back() }.buttonStyle(ChipButtonStyle()).help("Hides it, until they write again")
                 Spacer(minLength: 0)
                 if mail.link != nil {
-                    Button("Open in Gmail") { BrainModel.open(mail.link) }.buttonStyle(ChipButtonStyle())
+                    Button(mail.isText ? "Open in Messages" : "Open in Gmail") { BrainModel.open(mail.link) }.buttonStyle(ChipButtonStyle())
                 }
-                Button(copied ? "Copied" : "Copy Draft") {
+                if !mail.draft.isEmpty { Button(copied ? "Copied" : "Copy Draft") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(mail.draft, forType: .string)
                     copied = true
                     haptic()
                 }
-                .buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
+                .buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus)) }
             }
             .frame(height: 28)
         }
