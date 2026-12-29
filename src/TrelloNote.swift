@@ -42,10 +42,11 @@ enum TrelloVault {
 // MARK: - The calendar
 
 enum CalendarProblem: Error {
-    case closed, refused(String)
+    case closed, noGoogle, refused(String)
     var text: String {
         switch self {
         case .closed: return "Connect your calendar in Settings > Notes, then try again."
+        case .noGoogle: return "No Google calendar found. Add or pick one in Settings > Notes."
         case .refused(let why): return "Your calendar didn't take it. " + why
         }
     }
@@ -86,7 +87,7 @@ enum CardCalendar {
         return account.contains("google") || account.contains("gmail") || calendar.title.lowercased().contains("@gmail.")
     }
 
-    /// The one picked in Settings, or the main calendar of the Google account.
+    /// The one picked in Settings, or the main calendar of the Google account. Never another one by itself.
     static var target: EKCalendar? {
         guard allowed else { return nil }
         let all = choices
@@ -95,8 +96,11 @@ enum CardCalendar {
         // Google names the main calendar after the account. Someone who shares theirs with you has an address for a name too.
         let usual = store.defaultCalendarForNewEvents
         return google.first { $0.title == $0.source?.title } ?? google.first { $0.calendarIdentifier == usual?.calendarIdentifier }
-            ?? google.first { $0.title.contains("@") } ?? google.first ?? usual
+            ?? google.first { $0.title.contains("@") } ?? google.first
     }
+
+    /// Why there is nowhere to put an event, if there isn't.
+    static var problem: CalendarProblem? { !allowed ? .closed : (target == nil ? .noGoogle : nil) }
 
     /// What the AI can look through: the next eight weeks, without guests or descriptions.
     static func clues(now: Date = Date()) -> [CardClue] {
@@ -586,8 +590,8 @@ final class TrelloNoteModel {
     func confirm(_ one: AddedCard) {
         asksForDate = false
         // Without a calendar there is nowhere to put it, so it stays under the note.
-        if checked(one).list == .evaluations, !dropped.contains(one.id), !(CardCalendar.allowed && CardCalendar.target != nil) {
-            phase = .failed(CalendarProblem.closed.text)
+        if checked(one).list == .evaluations, !dropped.contains(one.id), let problem = CardCalendar.problem {
+            phase = .failed(problem.text)
             return
         }
         finish([one])
@@ -651,7 +655,7 @@ final class TrelloNoteModel {
         }
         // Nothing to add for a day that has passed.
         guard link != nil || date >= Calendar.current.startOfDay(for: Date()) else { return }
-        guard CardCalendar.allowed, CardCalendar.target != nil else { throw CalendarProblem.closed }
+        if let problem = CardCalendar.problem { throw problem }
         if let link, CardCalendar.has(link) {
             guard let changed = CardCalendar.match(link, new) else { throw CalendarProblem.refused("") }
             setLinks(links.map { $0 == link ? changed : $0 })

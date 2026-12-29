@@ -308,7 +308,7 @@ private struct NoteFoot: View {
 
     private func hint(_ note: TrelloNoteModel) -> String {
         if !note.unconfirmed.isEmpty {
-            guard let name = note.calendarName else { return "First connect your calendar in Settings > Notes." }
+            guard let name = note.calendarName else { return CardCalendar.allowed ? "First add Google Calendar in Settings > Notes." : "First connect your calendar in Settings > Notes." }
             return "Click a circle to put it in your calendar, \(name)."
         }
         guard note.drafts.contains(where: { $0.list == .evaluations }) else { return "Each thing you write becomes a card." }
@@ -405,6 +405,12 @@ struct TrelloSettings: View {
                     ForEach(CardCalendar.choices, id: \.calendarIdentifier) { c in Text("\(c.title) · \(c.source?.title ?? "")").tag(c.calendarIdentifier) }
                 }
                 .onChange(of: calendar) { _, _ in note.lookAtCalendar() }
+                if !CardCalendar.choices.contains(where: CardCalendar.isGoogle) {
+                    LabeledContent { Button("Add Google…") { CalendarEngine.addAccount() } } label: {
+                        Text("No Google calendar found")
+                        Text("Add your account in Internet Accounts and leave Calendars on. Veylit finds it by itself.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             } else {
                 LabeledContent("Calendar for evaluations") { Button("Connect Calendar…") { CalendarEngine.shared.connect() } }
             }
