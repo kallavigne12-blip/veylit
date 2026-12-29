@@ -86,13 +86,13 @@ final class UsageModel {
 
 /// No names: how much of the week is used, then a row of dots for each automation, always in the same place.
 struct UsageDots: View {
-    static let width: CGFloat = 340
+    static let dot: CGFloat = 9.4, step: CGFloat = 13.775, width = dot + step * CGFloat(UsageRow.places - 1)
     private static let font = NSFont.systemFont(ofSize: 15, weight: .light)
     var body: some View {
         let m = UsageModel.shared
         if UsageModel.on, let week = m.current, !m.rows.isEmpty {
             let each = UsageRow.each(m.rows), lines = m.rows.map { $0.dots(each: each) }
-            let dot: CGFloat = 9.4, step = (Self.width - dot) / 24, tall = Self.font.capHeight, first = tall + 14
+            let dot = Self.dot, step = Self.step, tall = Self.font.capHeight, first = tall + 14
             ZStack(alignment: .topLeading) {
                 // The digits start exactly at the top, like the letters of the date.
                 Text("\(Int(week.percent.rounded()))%").font(.system(size: 15, weight: .light)).monospacedDigit().fixedSize()
@@ -105,7 +105,7 @@ struct UsageDots: View {
                         c.fill(Path(roundedRect: CGRect(x: bar.minX, y: bar.minY, width: max(dot, bar.width * min(1, week.percent / 100)), height: dot), cornerRadius: dot / 2), with: .color(.white))
                     }
                     for (r, line) in lines.enumerated() {
-                        for i in 0..<25 {
+                        for i in 0..<UsageRow.places {
                             let box = CGRect(x: CGFloat(i) * step, y: first + step * CGFloat(r), width: dot, height: dot)
                             // Full up to the usual share, grey above it, and empty to the end of the bar.
                             if i < line.full + line.over { c.fill(Path(ellipseIn: box), with: .color(.white.opacity(i < line.full ? 1 : 0.5))) }

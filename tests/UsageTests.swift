@@ -76,10 +76,10 @@ check(row("mail").dots() == (2, 4) && row("cards").usual == nil && row("cards").
 let tight = UsageMath.rows(use, week: w, rate: 0.1, now: later)
 check(close(tight.reduce(0) { $0 + $1.share }, 20) && tight.allSatisfy { $0.share >= 0 }, "never more than Claude says")
 check(UsageMath.rows([], week: UsageWeek(percent: 0, resets: week.resets, read: later), rate: nil, now: later).allSatisfy { $0.share == 0 && $0.dots() == (0, 0) }, "an empty week")
-check(UsageRow(key: "x", share: 60).dots() == (25, 0) && UsageRow(key: "x", share: 0.3).dots() == (1, 0), "the ends of a row")
+check(UsageRow(key: "x", share: 60).dots() == (21, 0) && UsageRow(key: "x", share: 0.3).dots() == (1, 0), "the ends of a row")
 
 let big = [UsageRow(key: "x", share: 40), UsageRow(key: "y", share: 12, usual: 4)]
-check(UsageRow.each(rows) == 1 && UsageRow.each(big) == 2 && UsageRow.each([UsageRow(key: "x", share: 90)]) == 4, "a dot grows when a row gets too long")
+check(UsageRow.each(rows) == 1 && UsageRow.each(big) == 2 && UsageRow.each([UsageRow(key: "x", share: 100)]) == 5 && UsageRow(key: "x", share: 100).dots(each: 5) == (20, 0), "a dot grows when a row gets too long")
 check(big[0].dots(each: 2) == (20, 0) && big[1].dots(each: 2) == (2, 4), "every row with the same dots")
 
 // The places.
