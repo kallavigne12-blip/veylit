@@ -64,6 +64,33 @@ MainActor.assumeIsolated {
         check(left <= 6, "\(name) has faded out before it's taken away (most \(left)/255)")
     }
 
+    print("Wake colour")
+    let red = WakeTint.forBattery(5), green = WakeTint.forBattery(100)
+    check(red == WakeTint.forBattery(0) && red.r > 0.9 && red.g < 0.3 && red.b < 0.3, "red when nearly empty")
+    check(green.g > 0.8 && green.r < 0.3 && green.b < 0.5, "green when full")
+    check(WakeTint.forBattery(nil) == green, "a Mac without a battery gets the full colour")
+    let ladder = (0...100).map { WakeTint.forBattery($0) }
+    check(zip(ladder, ladder.dropFirst()).allSatisfy { abs($0.r - $1.r) < 0.05 && abs($0.g - $1.g) < 0.05 && abs($0.b - $1.b) < 0.05 }, "changes gradually, never in jumps")
+    check(zip(ladder, ladder.dropFirst()).allSatisfy { $1.r - $1.g <= $0.r - $0.g + 0.0001 }, "always moves from red towards green as it fills")
+    for w in WakeStyle.allCases {
+        for level in [5, 30, 60, 100] {
+            let tint = WakeTint.forBattery(level)
+            // Every lit pixel should be the tint, only brighter or dimmer.
+            var worst: Float = 0, lit = 0
+            for t in [0.15, 0.35, 0.6, 0.95] {
+                var u = at(.wake(w), t); u.tint = tint; frame(u)
+                for i in stride(from: 0, to: px.count, by: 4 * 7) {
+                    let b = Float(px[i]) / 255, g = Float(px[i + 1]) / 255, r = Float(px[i + 2]) / 255, top = max(r, max(g, b))
+                    guard top > 0.25 else { continue }
+                    lit += 1
+                    let k = top / max(tint.r, max(tint.g, tint.b))
+                    worst = max(worst, abs(r - tint.r * k), abs(g - tint.g * k), abs(b - tint.b * k))
+                }
+            }
+            check(lit > 500 && worst < 0.03, "\(w.name) at \(level)% is one colour (off by \(worst), \(lit) pixels)")
+        }
+    }
+
     print("Charger side")
     check(ChargerSide.portsOnlyOnLeft(model: "MacBookPro17,1") && ChargerSide.portsOnlyOnLeft(model: "Mac14,2"), "13-inch Pro and Air: left")
     check(!ChargerSide.portsOnlyOnLeft(model: "MacBookPro18,3"), "14-inch Pro has ports both sides")
