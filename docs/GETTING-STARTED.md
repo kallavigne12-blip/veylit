@@ -5,7 +5,7 @@
    scroll down and choose **Open Anyway**. Only do this if you trust the person who gave it to you.
 3. The tour opens by itself. You can see it again from the menu bar icon, with **Take the Tour**.
 
-You need macOS 14 or later.
+You need a Mac with an Apple chip (M1 or newer) and macOS 14 or later.
 
 **Shortcuts**
 - ⌃⌥Space opens the island, and ⌃⌥← and ⌃⌥→ move between its tabs.
