@@ -55,6 +55,41 @@ check(CardFill.apply(other, to: off, clues: clues, now: now, calendar: calendar)
 let kept = WaitingNote(text: "a", cards: [ReadCard(card: better, filled: why, seen: true)], ready: true)
 check((try? JSONDecoder().decode(WaitingNote.self, from: JSONEncoder().encode(kept))) == kept, "a waiting note survives a restart")
 
+print("Learning")
+var fixedCard = better; fixedCard.list = .other; fixedCard.words = "gros exam stats le 13"
+let lesson = CardLesson(from: better, to: fixedCard, calendar: calendar)
+check(lesson?.said == "list is OTHER, not ÉVALUATIONS" && CardLesson(from: better, to: better, calendar: calendar) == nil, "remembers what you corrected")
+check(CardFill.question([bare], note: "", clues: [], lessons: [lesson!], now: now, calendar: calendar).contains("- gros exam stats le 13 -> list is OTHER"), "tells the AI next time")
+var many: [CardLesson] = []
+for i in 0..<50 { var c = fixedCard; c.words = "note \(i)"; var o = better; o.words = c.words; many = CardLesson.add([CardLesson(from: o, to: c, calendar: calendar)!], to: many) }
+check(many.count == 40 && many.last?.words == "note 49" && CardLesson.add([many[5]], to: many).count == 40, "keeps the newest forty, once each")
+
+print("The same card")
+let board = TrelloBoard(id: "b", name: "B", url: "", lists: ["evaluations": "l3", "school": "l1", "other": "l4"], labels: [:])
+let there = TrelloClient.Card(id: "c7", name: "Stats: Exam", due: "2027-01-12T14:00:00.000Z", idList: "l3", desc: "Local B-314\nBring a calculator")
+let shown = clues + [CardClue.card(there, calendar: calendar)]
+check(CardMatch.same(CardFill.Answer(card: 1, same_as: 3), clues: shown)?.id == "c7", "finds the card")
+check(CardMatch.same(CardFill.Answer(card: 1, same_as: 1), clues: shown) == nil && CardMatch.same(CardFill.Answer(card: 1, same_as: 9), clues: shown) == nil, "an event or a made-up line isn't a card")
+let was = CardCheck.draft(there, on: board, calendar: calendar)
+check(was.card.date == at(12) && !was.card.hasTime && was.card.place == "Local B-314" && was.more == "Bring a calculator" && was.card.list == .evaluations, "reads it the way the note does")
+var moved = CardDraft(title: "Stats: Exam (30%)", list: .evaluations, kind: .exam, date: at(14), words: "exam stats moved to 14 jan 30%")
+let (merged, news) = CardMatch.merge(moved, into: was.card, filled: [], calendar: calendar)
+check(merged.date == at(14) && merged.title == "Stats: Exam (30%)" && merged.place == "Local B-314", "moves the day, adds the weight and keeps the rest")
+check(CardFill.summary(news) == "AI changed date (was Jan 12), title (was Stats: Exam)", "says what is different")
+moved.date = nil; moved.title = "Stats"
+check(CardMatch.merge(moved, into: was.card, filled: [], calendar: calendar).1.isEmpty, "changes nothing without news")
+
+print("Dates that don't fit")
+let term = [5, 12, 19, 26].map { CardClue.event("Stats", start: at($0, 9, 30), end: at($0, 12), allDay: false, place: nil, calendar: calendar) }
+let regular = CardMatch.classTitle(CardFill.Answer(card: 1, class_line: 1), clues: term)
+check(regular == "Stats" && CardMatch.classTitle(CardFill.Answer(card: 1, class_line: 1), clues: clues) == nil, "a class comes back every week")
+var test = CardDraft(title: "Stats: Exam", list: .evaluations, kind: .exam, date: at(13))
+check(CardMatch.doubt(test, classTitle: regular, clues: term, calendar: calendar) == "No Stats that day. It's usually on Tuesday", "doubts a day without class")
+test.date = at(12, 14)
+check(CardMatch.doubt(test, classTitle: regular, clues: term, calendar: calendar) == nil, "trusts a day with class")
+test.date = at(13); test.kind = .handIn
+check(CardMatch.doubt(test, classTitle: regular, clues: term, calendar: calendar) == nil, "work can be handed in any day")
+
 print("Asking")
 Task {
     let script = FileManager.default.temporaryDirectory.appendingPathComponent("stand-in-\(ProcessInfo.processInfo.processIdentifier)")

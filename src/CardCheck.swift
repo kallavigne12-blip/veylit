@@ -19,6 +19,10 @@ struct AddedCard: Codable, Equatable, Identifiable, Sendable {
     var filled: [CardBlank] = []
     /// False when the AI didn't look at it.
     var seen = false
+    /// The card before the note changed it. Nil when the note made the card.
+    var before: CardDraft?
+    /// The course's regular class in the calendar.
+    var classTitle: String?
 }
 
 enum CardCheck {
@@ -60,6 +64,19 @@ enum CardCheck {
             if let desc = seen.desc { (new.card.place, new.more) = place(desc) }
             return new
         }
+    }
+
+    /// A card from the board, the way the note sees it. Without a time, a card is due at 9 AM.
+    static func draft(_ card: TrelloClient.Card, on board: TrelloBoard, calendar: Calendar = .current) -> AddedCard {
+        let list = CardList.allCases.first { board.lists[$0.rawValue] == card.idList }
+        let (room, more) = place(card.desc ?? "")
+        var new = CardDraft(title: card.name, list: list ?? .other, kind: .plain, date: card.date, place: room)
+        if let date = card.date {
+            let clock = calendar.dateComponents([.hour, .minute], from: date)
+            new.hasTime = clock.hour != 9 || clock.minute != 0
+            if !new.hasTime { new.date = calendar.startOfDay(for: date) }
+        }
+        return AddedCard(id: card.id, url: card.url, added: Date(), card: new, elsewhere: list == nil, more: more)
     }
 
     /// The room is the description's first line. A long first line is something you wrote there.

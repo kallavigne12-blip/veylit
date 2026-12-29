@@ -104,6 +104,13 @@ enum CardCalendar {
         return store.events(matching: near).first { $0.isAllDay && $0.title == link.title }
     }
 
+    /// An event you already have for it, so it isn't added twice.
+    static func existing(_ title: String, on date: Date, card: String) -> CardEvent? {
+        guard allowed else { return nil }
+        let link = CardEvent(card: card, event: "", title: title, day: Calendar.current.startOfDay(for: date))
+        return find(link)?.eventIdentifier.map { CardEvent(card: card, event: $0, title: title, day: link.day) }
+    }
+
     static func move(_ link: CardEvent, to day: Date) -> CardEvent? {
         change(link) { event in
             event.startDate = Calendar.current.startOfDay(for: day)
@@ -162,6 +169,8 @@ final class TrelloNoteModel {
     private(set) var added: [AddedCard] = []
     /// The same cards with your corrections, while the check is open.
     private(set) var fixed: [String: CardDraft] = [:]
+    /// Your next weeks, to compare dates with.
+    private(set) var schedule: [CardClue] = []
     /// Cards to take off the board when the check is saved.
     private(set) var dropped: Set<String> = []
     /// Shows the check in place of the note.
@@ -175,7 +184,7 @@ final class TrelloNoteModel {
 
     @ObservationIgnored private var changes: [Int: Change] = [:]
     @ObservationIgnored private var keys: TrelloKeys?
-    @ObservationIgnored private var lastSent: (text: String, cards: [String])?
+    @ObservationIgnored private var lastSent: (text: String, cards: [String], changed: [AddedCard])?
     @ObservationIgnored private var sentCount = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var following = false
@@ -262,6 +271,7 @@ final class TrelloNoteModel {
         guard canSend else { return }
         let wanted = drafts.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !wanted.isEmpty else { return }
+        learn(wanted.compactMap { CardLesson(picked: $0) })
         setWaiting(waiting + [WaitingNote(text: text, cards: wanted.map { ReadCard(card: $0) })])
         changes = [:]
         text = ""
@@ -305,16 +315,29 @@ final class TrelloNoteModel {
 
     /// True when the note is done with.
     private func make(_ note: WaitingNote, on board: TrelloBoard, with client: TrelloClient) async -> Bool {
-        var made: [(card: TrelloClient.Card, read: ReadCard)] = []
+        var made: [AddedCard] = []
         do {
             for one in note.cards {
+                if let same = one.same {
+                    var old = CardCheck.draft(same, on: board)
+                    let before = old.card
+                    (old.card, old.filled) = CardMatch.merge(one.card, into: before, filled: one.filled)
+                    old.before = before; old.seen = one.seen; old.classTitle = one.classTitle
+                    do {
+                        try await client.update(old.id, from: before, to: old.card, more: old.more, on: board)
+                        made.append(old)
+                        continue
+                    } catch TrelloProblem.other(404) {
+                        // Deleted in the meantime, so it's a new card after all.
+                    }
+                }
                 let card = try await client.create(one.card, on: board)
-                made.append((card: card, read: one))
+                made.append(AddedCard(id: card.id, url: card.url, added: Date(), card: one.card, filled: one.filled, seen: one.seen, classTitle: one.classTitle))
             }
         } catch {
             // All or nothing: a second try mustn't make the first cards twice.
             var stuck = 0
-            for one in made { do { try await client.delete(one.card.id) } catch { stuck += 1 } }
+            for one in made { do { try await takeOff(one, on: board, with: client) } catch { stuck += 1 } }
             let why = (error as? TrelloProblem)?.text ?? "Trello sent an answer that can't be read."
             guard stuck > 0 else { phase = .failed(why + " Your note is kept and will be sent again."); return false }
             setWaiting(waiting.filter { $0.id != note.id })
@@ -325,10 +348,17 @@ final class TrelloNoteModel {
 
         setWaiting(waiting.filter { $0.id != note.id })
         learn(from: note.cards.map(\.card))
-        setAdded(added + made.map { AddedCard(id: $0.card.id, url: $0.card.url, added: Date(), card: $0.read.card, filled: $0.read.filled, seen: $0.read.seen) })
-        lastSent = (text: note.text, cards: made.map { $0.card.id })
-        say(CardEvent.summary(note.cards.map(\.card)))
+        let ids = Set(made.map(\.id)), changed = made.filter { $0.before != nil }
+        setAdded(added.filter { !ids.contains($0.id) } + made)
+        lastSent = (text: note.text, cards: made.filter { $0.before == nil }.map(\.id), changed: changed)
+        say(CardEvent.summary(made.map(\.card), updated: changed.count))
         return true
+    }
+
+    /// Removes a card the note made, or puts back one it changed.
+    private func takeOff(_ one: AddedCard, on board: TrelloBoard, with client: TrelloClient) async throws {
+        if let before = one.before { try await client.update(one.id, from: one.card, to: before, more: one.more, on: board) }
+        else { try await client.delete(one.id) }
     }
 
     /// Shows what was done for a few seconds. Undo goes away with it.
@@ -349,18 +379,19 @@ final class TrelloNoteModel {
 
     /// Takes the cards and events back, and gives you the note again.
     func undo() {
-        guard canUndo, let last = lastSent, let client = client() else { return }
+        guard canUndo, let last = lastSent, let board, let client = client() else { return }
         lastSent = nil
         phase = .sending
         Task {
             var failed = 0
             for card in last.cards { do { try await client.delete(card) } catch { failed += 1 } }
+            for one in last.changed { do { try await takeOff(one, on: board, with: client) } catch { failed += 1 } }
             // An event exists only if the card was checked in the meantime.
             for link in links where last.cards.contains(link.card) { CardCalendar.remove(link) }
             setLinks(links.filter { !last.cards.contains($0.card) })
-            setAdded(added.filter { !last.cards.contains($0.id) })
+            setAdded(added.filter { one in !last.cards.contains(one.id) && !last.changed.contains { $0.id == one.id } })
             text = text.isEmpty ? last.text : last.text + "\n" + text
-            phase = failed == 0 ? .writing : .failed("\(failed) of the cards couldn't be removed. Check Trello.")
+            phase = failed == 0 ? .writing : .failed("\(failed) of the cards couldn't be put back. Check Trello.")
         }
     }
 
@@ -374,6 +405,13 @@ final class TrelloNoteModel {
         if known != courses { P.set(known, "noteCourses") }
     }
 
+    /// Corrections the AI follows next time.
+    private(set) var lessons: [CardLesson] = (P.defaults.data(forKey: "noteLessons")).flatMap { try? JSONDecoder().decode([CardLesson].self, from: $0) } ?? [] {
+        didSet { P.set(try? JSONEncoder().encode(lessons), "noteLessons") }
+    }
+    private func learn(_ new: [CardLesson]) { if !new.isEmpty { lessons = CardLesson.add(new, to: lessons) } }
+    func forgetLessons() { lessons = [] }
+
     // MARK: the AI
 
     /// What Settings says about it.
@@ -385,13 +423,13 @@ final class TrelloNoteModel {
         new.ready = true
         guard P.bool("noteFill", true), let program = Self.program else { return new }
         let cards = (try? await client.cards(on: board.id)) ?? []
-        let clues = CardCalendar.clues() + cards.suffix(100).map { CardClue.card($0) }
-        let question = CardFill.question(note.cards.map(\.card), note: note.text, clues: clues, now: Date())
+        let clues = CardCalendar.clues() + cards.suffix(200).map { CardClue.card($0) }
+        let question = CardFill.question(note.cards.map(\.card), note: note.text, clues: clues, lessons: lessons, now: Date())
         guard let answers = await CardFill.ask(question, program: program, mail: P.bool("noteFillMail", true)) else { return new }
         for i in new.cards.indices {
             guard let answer = answers.first(where: { $0.card == i + 1 }) else { continue }
             let (card, filled) = CardFill.apply(answer, to: new.cards[i].card, clues: clues, now: Date())
-            new.cards[i] = ReadCard(card: card, filled: filled, seen: true)
+            new.cards[i] = ReadCard(card: card, filled: filled, seen: true, same: CardMatch.same(answer, clues: clues), classTitle: CardMatch.classTitle(answer, clues: clues))
         }
         return new
     }
@@ -421,6 +459,7 @@ final class TrelloNoteModel {
     /// Reads the cards again, so the check shows what is in Trello and not what we remember.
     private func openCheck() {
         fixed = [:]; dropped = []; asksForDate = false
+        schedule = CardCalendar.clues()
         guard let board, let client = client() else { return }
         Task {
             guard let cards = try? await client.cards(on: board.id), checking else { return }
@@ -435,6 +474,9 @@ final class TrelloNoteModel {
         asked = false
         withAnimation(Motion.pick(Motion.morph)) { checking = false }
     }
+
+    /// Why the card's date looks wrong, if it does.
+    func doubt(_ one: AddedCard) -> String? { CardMatch.doubt(checked(one), classTitle: one.classTitle, clues: schedule) }
 
     /// The card as you want it.
     func checked(_ one: AddedCard) -> CardDraft { fixed[one.id] ?? one.card }
@@ -454,7 +496,12 @@ final class TrelloNoteModel {
                 // It stays in the check until it has a date.
                 if !dropped.contains(one.id), !one.elsewhere, new.needsDate { undated = true; continue }
                 do {
-                    if dropped.contains(one.id) {
+                    if dropped.contains(one.id), let before = one.before {
+                        // You had this card before the note changed it, so it stays.
+                        try await client.update(one.id, from: one.card, to: before, more: one.more, on: board)
+                        if links.contains(where: { $0.card == one.id }) { matchEvent(one, before) }
+                        corrected += 1
+                    } else if dropped.contains(one.id) {
                         try await client.archive(one.id)
                         matchEvent(one, nil)
                         corrected += 1
@@ -462,6 +509,7 @@ final class TrelloNoteModel {
                         if new != one.card {
                             try await client.update(one.id, from: one.card, to: new, more: one.more, on: board)
                             corrected += 1
+                            if let lesson = CardLesson(from: one.card, to: new) { learn([lesson]) }
                         }
                         // Evaluations go in the calendar here, and nowhere else.
                         matchEvent(one, new)
@@ -493,6 +541,8 @@ final class TrelloNoteModel {
         }
         if let link {
             if let changed = CardCalendar.match(link, new) { setLinks(links.map { $0 == link ? changed : $0 }) }
+        } else if let there = CardCalendar.existing(new.title, on: date, card: one.id) {
+            setLinks(links + [there])
         } else if CardCalendar.allowed, date >= Calendar.current.startOfDay(for: Date()), let id = try? CardCalendar.add(new, on: date, link: one.url) {
             setLinks(links + [CardEvent(card: one.id, event: id, title: new.title, day: Calendar.current.startOfDay(for: date))])
         }
@@ -518,7 +568,9 @@ final class TrelloNoteModel {
         Task {
             defer { following = false }
             guard let cards = try? await client.cards(on: board.id) else { return }
-            for (link, day) in CardEvent.moved(links, cards) {
+            // A card the note just changed waits for your check.
+            let unchecked = Set(added.filter { $0.before != nil }.map(\.id))
+            for (link, day) in CardEvent.moved(links.filter { !unchecked.contains($0.card) }, cards) {
                 guard let new = CardCalendar.move(link, to: day) else { continue }
                 setLinks(links.map { $0 == link ? new : $0 })
             }

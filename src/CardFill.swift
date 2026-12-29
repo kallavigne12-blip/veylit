@@ -25,6 +25,10 @@ struct ReadCard: Codable, Equatable, Sendable {
     var filled: [CardBlank] = []
     /// False when the AI was off, or didn't answer.
     var seen = false
+    /// The card that exists already for the same task. It gets the news, and no second card is made.
+    var same: TrelloClient.Card?
+    /// The course's regular class in the calendar.
+    var classTitle: String?
 }
 
 /// A note you sent. It is saved, so quitting doesn't lose it.
@@ -42,6 +46,10 @@ struct CardClue: Equatable, Sendable {
     var line: String
     /// What the evening check shows.
     var name: String
+    /// What the line stands for: a card on the board, or an event and its day.
+    var card: TrelloClient.Card?
+    var event: String?
+    var day: Date?
 
     static func event(_ title: String, start: Date, end: Date, allDay: Bool, place: String?, calendar: Calendar = .current) -> CardClue {
         let day = CardFill.stamp("EEE yyyy-MM-dd", calendar).string(from: start)
@@ -49,13 +57,14 @@ struct CardClue: Equatable, Sendable {
         let hours = allDay ? "all day" : clock.string(from: start) + "-" + clock.string(from: end)
         let room = place.map(CardFill.oneLine).flatMap { $0.isEmpty ? nil : $0 }
         return CardClue(line: "calendar | \(day) | \(hours) | \(CardFill.oneLine(title))" + (room.map { " | " + $0 } ?? ""),
-                        name: CardFill.oneLine(title) + ", " + CardFill.stamp("MMM d", calendar).string(from: start))
+                        name: CardFill.oneLine(title) + ", " + CardFill.stamp("MMM d", calendar).string(from: start),
+                        event: CardFill.oneLine(title), day: start)
     }
 
     static func card(_ card: TrelloClient.Card, calendar: Calendar = .current) -> CardClue {
         let due = card.date.map { "due " + CardFill.stamp("EEE yyyy-MM-dd HH:mm", calendar).string(from: $0) } ?? "no date"
         let desc = CardFill.oneLine(card.desc ?? "")
-        return CardClue(line: "trello | \(due) | \(CardFill.oneLine(card.name))" + (desc.isEmpty ? "" : " | " + desc), name: "the card " + CardFill.oneLine(card.name))
+        return CardClue(line: "trello | \(due) | \(CardFill.oneLine(card.name))" + (desc.isEmpty ? "" : " | " + desc), name: "the card " + CardFill.oneLine(card.name), card: card)
     }
 }
 
@@ -86,6 +95,12 @@ enum CardFill {
     - title: short, in the language of the note, like "Stats: Exam (30%)". Correct it only if it is wrong or unclear.
     - date or time: if the words clearly say another one, give the right one with source 0.
     Never correct a field listed under "set by hand".
+    The student's past corrections show how they want it. Follow them for a similar note.
+
+    Then look for two things among the lines:
+    - same_as: the number of a trello line that is clearly the same task, such as the same exam of the same course, also when the
+      note only moves it to another day. Another exam of that course is not the same task. When in doubt, null.
+    - class_line: the number of a calendar line that is a regular class of the card's course, or null.
 
     Then fill the fields listed under "missing", and only from the note's own words, the numbered lines or an email you read.
     - date is YYYY-MM-DD, time is HH:MM on a 24-hour clock, place is a room or an address copied as written.
@@ -99,12 +114,13 @@ enum CardFill {
 
     static let schema = """
     {"type":"object","additionalProperties":false,"required":["cards"],"properties":{"cards":{"type":"array","items":\
-    {"type":"object","additionalProperties":false,"required":["card","list","kind","title","date","date_source","time","time_source","place","place_source","mail"],"properties":{\
+    {"type":"object","additionalProperties":false,"required":["card","list","kind","title","date","date_source","time","time_source","place","place_source","mail","same_as","class_line"],"properties":{\
     "card":{"type":"integer"},"list":{"type":["string","null"],"enum":["evaluations","school","other",null]},\
     "kind":{"type":["string","null"],"enum":["exam","handIn","presentation","study","meeting","plain",null]},"title":{"type":["string","null"]},\
     "date":{"type":["string","null"]},"date_source":{"type":["integer","null"]},\
     "time":{"type":["string","null"]},"time_source":{"type":["integer","null"]},\
-    "place":{"type":["string","null"]},"place_source":{"type":["integer","null"]},"mail":{"type":["string","null"]}}}}}}
+    "place":{"type":["string","null"]},"place_source":{"type":["integer","null"]},"mail":{"type":["string","null"]},\
+    "same_as":{"type":["integer","null"]},"class_line":{"type":["integer","null"]}}}}}}
     """
 
     static func missing(_ card: CardDraft) -> [CardField] {
@@ -115,12 +131,13 @@ enum CardFill {
         return all
     }
 
-    static func question(_ cards: [CardDraft], note: String, clues: [CardClue], now: Date, calendar: Calendar = .current) -> String {
+    static func question(_ cards: [CardDraft], note: String, clues: [CardClue], lessons: [CardLesson] = [], now: Date, calendar: Calendar = .current) -> String {
         var s = "Now: \(stamp("EEEE yyyy-MM-dd HH:mm", calendar).string(from: now))\nThe whole note: \(String(note.split(whereSeparator: \.isNewline).joined(separator: " / ").prefix(2000)))\n\nCards:\n"
         for (i, card) in cards.enumerated() {
             let date = card.date.map { stamp(card.hasTime ? "EEE yyyy-MM-dd HH:mm" : "EEE yyyy-MM-dd", calendar).string(from: $0) } ?? "none"
             s += "\(i + 1). title: \(oneLine(card.title)) | list: \(card.list.name) | date: \(date) | words: \(oneLine(card.words)) | set by hand: \(card.mine.isEmpty ? "nothing" : card.mine.map(\.rawValue).joined(separator: ", ")) | missing: \(missing(card).map(\.rawValue).joined(separator: ", "))\n"
         }
+        if !lessons.isEmpty { s += "\nPast corrections:\n" + lessons.map { "- \($0.words) -> \($0.said)\n" }.joined() }
         s += "\nLines:\n"
         for (i, clue) in clues.enumerated() { s += "\(i + 1). \(clue.line)\n" }
         return s
@@ -140,6 +157,8 @@ enum CardFill {
         var place: String?
         var place_source: Int?
         var mail: String?
+        var same_as: Int?
+        var class_line: Int?
     }
     private struct Answers: Decodable { var cards: [Answer] }
     /// What Claude Code prints around the answer.

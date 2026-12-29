@@ -131,6 +131,8 @@ private struct CardLine: View {
     /// False when the card sits in a list the note doesn't use.
     var listed = true
     var showsPlace = true
+    /// Why the date looks wrong.
+    var doubt: String?
     let change: (CardDraft) -> Void
     @State private var picking = false
 
@@ -180,13 +182,13 @@ private struct CardLine: View {
                 if card.date == nil { set(Date().addingTimeInterval(86400)) }
                 picking = true
             } label: {
-                Text(when(missing)).font(.system(size: 11.5, weight: missing ? .semibold : .medium)).monospacedDigit()
-                    .foregroundStyle(missing ? Ink.alarm : (card.date == nil ? Ink.quaternary : Ink.secondary)).lineLimit(1).fixedSize()
+                Text(when(missing)).font(.system(size: 11.5, weight: missing || doubt != nil ? .semibold : .medium)).monospacedDigit()
+                    .foregroundStyle(missing || doubt != nil ? Ink.alarm : (card.date == nil ? Ink.quaternary : Ink.secondary)).lineLimit(1).fixedSize()
                     .padding(.horizontal, missing ? 8 : 0).frame(height: 22)
                     .background(Capsule().fill(missing ? Ink.alarm.opacity(urgent ? 0.34 : 0.16) : .clear))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(missing ? "An evaluation needs a date" : "Change the date")
+            .buttonStyle(.plain).help(missing ? "An evaluation needs a date" : doubt ?? "Change the date")
         }
     }
 
@@ -203,13 +205,16 @@ private struct CheckRow: View {
 
     var body: some View {
         let note = TrelloNoteModel.shared
-        let card = note.checked(one), off = note.dropped.contains(one.id)
+        let card = note.checked(one), off = note.dropped.contains(one.id), doubt = note.doubt(one)
         VStack(spacing: 0) {
-            CardLine(card: card, urgent: note.asksForDate, listed: !one.elsewhere || card.list != one.card.list, showsPlace: false) { note.fix(one.id, to: $0) }
+            CardLine(card: card, urgent: note.asksForDate, listed: !one.elsewhere || card.list != one.card.list, showsPlace: false, doubt: doubt) { note.fix(one.id, to: $0) }
                 .disabled(off)
             HStack(spacing: Space.s) {
-                Text("You wrote: \(one.card.words)").font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).truncationMode(.tail).help(one.card.words)
-                if !one.filled.isEmpty {
+                Text((one.before == nil ? "You wrote: " : "Updated card. You wrote: ") + one.card.words).font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1).truncationMode(.tail).help(one.card.words)
+                if let doubt {
+                    Label(doubt, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.alarm)
+                        .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(doubt)
+                } else if !one.filled.isEmpty {
                     let added = CardFill.summary(one.filled)
                     Label(added, systemImage: "sparkles").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.focus)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(added)
@@ -229,7 +234,8 @@ private struct CheckRow: View {
                     Image(systemName: off ? "arrow.uturn.backward" : "archivebox").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(off ? Ink.alarm : Ink.secondary)
                 }
                 .buttonStyle(IconButtonStyle(size: 20))
-                .help(off ? "Keep this card" : "Archive this card when you press All good").accessibilityLabel(off ? "Keep this card" : "Archive this card")
+                .help(off ? "Keep this" : (one.before == nil ? "Archive this card when you press All good" : "Put the card back as it was when you press All good"))
+                .accessibilityLabel(off ? "Keep this" : (one.before == nil ? "Archive this card" : "Put the card back as it was"))
             }
             .frame(height: 20)
         }
@@ -371,6 +377,10 @@ struct TrelloSettings: View {
             Toggle("Let Claude check cards before Trello", isOn: $fill)
             if fill {
                 Toggle("Look in Gmail too", isOn: $mail)
+                LabeledContent("Learned from your fixes") {
+                    if note.lessons.isEmpty { Text("Nothing yet").foregroundStyle(.secondary) }
+                    else { Button("Forget \(note.lessons.count)") { note.forgetLessons() } }
+                }
                 LabeledContent("Claude Code") {
                     if TrelloNoteModel.program != nil { Text("Installed").foregroundStyle(.secondary) }
                     else if let page = URL(string: "https://code.claude.com/docs/en/setup") { Link("Install…", destination: page) }
