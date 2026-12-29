@@ -123,15 +123,14 @@ struct UsageRow: Equatable, Identifiable {
     var isOver: Bool { usual.map { share > $0 * 1.5 && share - $0 >= 2 } ?? false }
     var times: Double? { isOver ? usual.flatMap { $0 >= 0.3 ? share / $0 : nil } : nil }
 
-    /// How much one dot stands for: 1%, or 2% or 5% once a row would run past the end of the bar.
-    static func each(_ rows: [UsageRow]) -> Double { let top = rows.map(\.share).max() ?? 0; return top < 21.5 ? 1 : top < 43 ? 2 : 5 }
-    static let places = 21
+    /// Twenty dots of 5% each: a full row is the whole week, like the bar above it.
+    static let places = 20, each = 5.0
 
-    /// The dots of the row. The ones in `over` are above the ordinary share.
-    func dots(each: Double = 1, _ width: Int = places) -> (full: Int, over: Int) {
-        let all = share < 0.25 ? 0 : min(width, max(1, Int((share / each).rounded())))
+    /// The dots of the row. The ones in `over` are above the ordinary share, and there is always at least one of those to see.
+    func dots() -> (full: Int, over: Int) {
+        let all = share < 0.25 ? 0 : min(Self.places, max(1, Int((share / Self.each).rounded())))
         guard isOver, let usual else { return (all, 0) }
-        let full = min(all, max(1, Int((usual / each).rounded())))
+        let full = min(all - 1, Int((usual / Self.each).rounded()))
         return (full, all - full)
     }
 }

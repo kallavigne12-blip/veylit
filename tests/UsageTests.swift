@@ -72,15 +72,14 @@ let rows = UsageMath.rows(use, week: w, rate: 1, now: later)
 func row(_ k: String) -> UsageRow { rows.first { $0.key == k }! }
 check(row("/w/first-app").share == 6 && row("/w/first-app").runs == 1 && row("mail").runs == 2 && row("rest").share == 7, "the split")
 check(close(row("mail").usual ?? 0, 2) && row("mail").isOver && close(row("mail").times ?? 0, 3), "three times the usual")
-check(row("mail").dots() == (2, 4) && row("cards").usual == nil && row("cards").dots() == (1, 0), "grey dots only with something to compare")
+check(row("mail").dots() == (0, 1) && row("cards").usual == nil && row("cards").dots() == (1, 0), "grey dots only with something to compare")
 let tight = UsageMath.rows(use, week: w, rate: 0.1, now: later)
 check(close(tight.reduce(0) { $0 + $1.share }, 20) && tight.allSatisfy { $0.share >= 0 }, "never more than Claude says")
 check(UsageMath.rows([], week: UsageWeek(percent: 0, resets: week.resets, read: later), rate: nil, now: later).allSatisfy { $0.share == 0 && $0.dots() == (0, 0) }, "an empty week")
-check(UsageRow(key: "x", share: 60).dots() == (21, 0) && UsageRow(key: "x", share: 0.3).dots() == (1, 0), "the ends of a row")
+check(UsageRow(key: "x", share: 60).dots() == (12, 0) && UsageRow(key: "x", share: 0.3).dots() == (1, 0), "the ends of a row")
 
-let big = [UsageRow(key: "x", share: 40), UsageRow(key: "y", share: 12, usual: 4)]
-check(UsageRow.each(rows) == 1 && UsageRow.each(big) == 2 && UsageRow.each([UsageRow(key: "x", share: 100)]) == 5 && UsageRow(key: "x", share: 100).dots(each: 5) == (20, 0), "a dot grows when a row gets too long")
-check(big[0].dots(each: 2) == (20, 0) && big[1].dots(each: 2) == (2, 4), "every row with the same dots")
+func dots(_ share: Double, _ usual: Double? = nil) -> (full: Int, over: Int) { UsageRow(key: "x", share: share, usual: usual).dots() }
+check(dots(100) == (20, 0) && dots(50) == (10, 0) && dots(12, 4) == (1, 1) && dots(4, 1) == (0, 1) && dots(30, 10) == (2, 4), "a full row is the whole week")
 
 // The places.
 let begun = UsageMath.order(rows + [UsageRow(key: "/w/b", share: 3)], saved: [])

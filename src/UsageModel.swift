@@ -91,7 +91,7 @@ struct UsageDots: View {
     var body: some View {
         let m = UsageModel.shared
         if UsageModel.on, let week = m.current, !m.rows.isEmpty {
-            let each = UsageRow.each(m.rows), lines = m.rows.map { $0.dots(each: each) }
+            let lines = m.rows.map { $0.dots() }
             let dot = Self.dot, step = Self.step, tall = Self.font.capHeight, first = tall + 14
             ZStack(alignment: .topLeading) {
                 // The digits start exactly at the top, like the letters of the date.
@@ -137,7 +137,7 @@ struct UsagePane: View {
                     else { Text(m.checking ? "Looking…" : m.problem ?? "Not read yet") }
                 }
             } footer: {
-                Text("The bar is your whole week. In the rows under it, each dot is \(Int(UsageRow.each(m.rows)))% of your week. Grey dots are above what that automation usually takes.")
+                Text("The bar is your whole week. In the rows under it, each dot is \(Int(UsageRow.each))% of your week, and the smallest use still gets one. Grey dots are above what that automation usually takes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if m.current != nil, !m.rows.isEmpty {
