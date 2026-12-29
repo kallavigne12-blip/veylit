@@ -97,6 +97,9 @@ enum CardFill {
     First, compare each card with its words, and correct what the rules got wrong. Answer null for everything that is right.
     - list: "evaluations" for an exam, test or quiz, and for work to hand in or present. "school" for other school work, and always
       for studying, even for an exam. "other" for the rest, clubs and student groups included.
+      "event" for something the student attends on a known date and has nothing to do for: a party, a birthday, a meeting, a dinner, an
+      appointment, a match, also of a club. It goes in the calendar and gets no card. Without a date, or when the words start with
+      something to do, like buying a gift or preparing a meeting, it is not an event. An exam is never an event.
     - kind: exam, handIn, presentation, study, meeting or plain. Give it only with a new list.
     - title: short, in the language of the note, like "Stats: Exam (30%)". Correct it only if it is wrong or unclear.
     - date or time: if the words clearly say another one, give the right one with source 0.
@@ -128,7 +131,7 @@ enum CardFill {
     static let schema = """
     {"type":"object","additionalProperties":false,"required":["cards"],"properties":{"cards":{"type":"array","items":\
     {"type":"object","additionalProperties":false,"required":["card","list","kind","title","date","date_source","time","time_source","place","place_source","mail","same_as","class_line","mail_id","words"],"properties":{\
-    "card":{"type":"integer"},"list":{"type":["string","null"],"enum":["evaluations","school","other",null]},\
+    "card":{"type":"integer"},"list":{"type":["string","null"],"enum":["evaluations","school","other","event",null]},\
     "kind":{"type":["string","null"],"enum":["exam","handIn","presentation","study","meeting","plain",null]},"title":{"type":["string","null"]},\
     "date":{"type":["string","null"]},"date_source":{"type":["integer","null"]},\
     "time":{"type":["string","null"]},"time_source":{"type":["integer","null"]},\
@@ -204,7 +207,7 @@ enum CardFill {
 
     /// A card with everything else the answer says about it.
     static func finish(_ answer: Answer, _ card: CardDraft, _ filled: [CardBlank], clues: [CardClue]) -> ReadCard {
-        ReadCard(card: card, filled: filled, seen: true, same: CardMatch.same(answer, clues: clues), classTitle: CardMatch.classTitle(answer, clues: clues),
+        ReadCard(card: card, filled: filled, seen: true, same: card.list == .event ? nil : CardMatch.same(answer, clues: clues), classTitle: CardMatch.classTitle(answer, clues: clues),
                  mail: filled.contains { $0.source.hasPrefix(mailName) } ? mailLink(answer.mail_id) : nil)
     }
 
@@ -267,6 +270,11 @@ enum CardFill {
                 new.place = text
                 filled.append(CardBlank(field: .place, source: from))
             }
+        }
+        // An event without a day has nowhere to go, unless you chose it.
+        if new.list == .event, new.date == nil, free(.list) {
+            new.list = card.list == .event ? .other : card.list
+            filled.removeAll { $0.field == .list }
         }
         return (new, filled)
     }

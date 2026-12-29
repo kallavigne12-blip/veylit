@@ -2,7 +2,9 @@
 //
 // "exam chimie feb 12 30%, meeting bcd just apres" becomes two cards:
 //   ÉVALUATIONS  Chimie: Exam (30%)   Feb 12
-//   OTHER        Meeting BCD              Feb 12
+//   CALENDAR     Meeting BCD              Feb 12
+// What you do becomes a card. What you attend on a date, like a party or a meeting, goes in the calendar
+// once you confirm it, and never in Trello.
 //
 // French, English or both. Nothing leaves the Mac here: this only reads text, so the
 // tests can step through it. TrelloNote.swift sends the cards.
@@ -10,13 +12,16 @@
 import Foundation
 
 enum CardList: String, CaseIterable, Codable, Sendable {
-    case evaluations, school, other
+    case evaluations, school, other, event
+    /// The lists of the Trello board. An event has no card.
+    static let onBoard: [CardList] = [.evaluations, .school, .other]
     /// The list's name on the board. Capitals and accents don't have to match.
     var name: String {
         switch self {
         case .evaluations: return "ÉVALUATIONS"
         case .school: return "SCHOOL"
         case .other: return "OTHER"
+        case .event: return "CALENDAR"
         }
     }
 }
@@ -56,9 +61,11 @@ struct CardDraft: Codable, Equatable, Sendable {
     var words = ""
     /// What you set by hand. The AI leaves these alone.
     var mine: [CardField] = []
+    /// How long it takes, when the note gives an end: "14h à 16h".
+    var minutes: Int?
 
-    /// An evaluation can't go without its date.
-    var needsDate: Bool { list == .evaluations && date == nil }
+    /// An evaluation or an event can't go without its date.
+    var needsDate: Bool { (list == .evaluations || list == .event) && date == nil }
 }
 
 // MARK: - Words
@@ -84,6 +91,15 @@ private enum Words {
                                       "manuel", "textbook", "ndc", "fdn", "lab", "labs", "labo", "labos", "prof", "profs", "professeur", "teacher", "ecole", "school",
                                       "universite", "university", "campus", "semestre", "semester", "assignment", "assignments", "lecture", "lectures", "tutorat",
                                       "bibliotheque", "library"]
+    /// Something you attend, when it has a date.
+    static let events: Set<String> = ["fete", "fetes", "party", "anniversaire", "anniv", "birthday", "bday", "souper", "diner", "dinner", "brunch", "lunch", "dejeuner",
+                                      "match", "game", "concert", "spectacle", "festival", "mariage", "wedding", "shower", "bapteme", "gala", "conference", "atelier", "workshop",
+                                      "sortie", "voyage", "trip", "vol", "flight", "dentiste", "dentist", "medecin", "doctor", "coiffeur", "5a7", "5@7"]
+    /// Something to do for an event, even without a verb: "cadeau fête Léa".
+    static let errands: Set<String> = ["cadeau", "cadeaux", "gift", "gifts", "present", "gateau", "cake", "billet", "billets", "ticket", "tickets", "carte", "card",
+                                       "plan", "organize", "bring", "order", "confirm", "wrap", "invite"]
+    /// "sam" after these is a person, not Saturday: "fête sam 2 janvier".
+    static let beforeName: Set<String> = ["fete", "anniversaire", "anniv", "birthday", "bday", "avec", "with", "chez", "de"]
     /// Where the subject stops and the details start: "exam stats chapitres 1 à 5".
     static let rooms: Set<String> = ["salle", "local", "room"]
     static let buildings: Set<String> = ["pavillon", "building"]
@@ -259,6 +275,7 @@ private struct Fragment {
     private var time: (hour: Int, minute: Int)?
     /// "Next week", without saying which day.
     private var vague: [Int] = []
+    private var minutes: Int?
     private var weight: String?
     private var place: String?
     private let source: String
@@ -283,7 +300,7 @@ private struct Fragment {
     var isOnlyDate: Bool { hasDate && !hasContent }
     var startsWithVerb: Bool {
         guard let first = left.first(where: { !$0.small })?.key else { return false }
-        return Words.verbs.contains(first) || (first.count > 4 && (first.hasSuffix("er") || first.hasSuffix("ir")) && !["hier", "hiver", "papier", "cahier", "loisir"].contains(first))
+        return Words.verbs.contains(first) || (first.count > 4 && (first.hasSuffix("er") || first.hasSuffix("ir")) && !["hier", "hiver", "papier", "cahier", "loisir", "souper", "diner", "dejeuner", "atelier"].contains(first))
     }
     var standsAlone: Bool {
         guard let first = left.first(where: { !$0.small }), !Words.details.contains(first.stem) else { return false }
@@ -466,6 +483,7 @@ private struct Fragment {
     private func weekdayDate(_ i: Int) -> (end: Int, date: Date)? {
         let long = Words.days[key(i)]
         guard let d = long ?? Words.shortDays[key(i)] else { return nil }
+        if long == nil, key(i) == "sam", Words.beforeName.contains(key(i - 1)), Fragment.clock(key(i + 1)) == nil { return nil }
         if Words.next.contains(key(i + 1)) { return (i + 1, nextWeek(d)) }
         var j = i + 1
         while Words.beforeDate.contains(key(j)) { j += 1 }
@@ -524,8 +542,10 @@ private struct Fragment {
             let asked = ["a", "at", "@", "vers", "pour", "by"].contains(key(i - 1))
             if clock.weak && !asked { continue }
             time = (clock.hour, clock.minute)
-            // 14h à 16h
-            if ["a", "to", "-", "–"].contains(key(end + 1)), Fragment.clock(key(end + 2)) != nil { end += 2 }
+            // 14h-16h, 14h à 16h
+            var until = key(i).firstIndex(of: "-").flatMap { Fragment.clock(String(key(i)[key(i).index(after: $0)...])) }
+            if ["a", "to", "-", "–"].contains(key(end + 1)), let last = Fragment.clock(key(end + 2)) { until = last; end += 2 }
+            if let until { let long = (until.hour - clock.hour) * 60 + until.minute - clock.minute; minutes = long > 0 ? long : nil }
             for k in i...end { words[k].gone = true }
             var b = i - 1
             while b >= 0, !words[b].gone, ["a", "at", "@", "vers", "-", "–", "pour", "by"].contains(words[b].key) { words[b].gone = true; b -= 1 }
@@ -584,6 +604,14 @@ private struct Fragment {
         return courses.contains { let c = Word.fold($0).trimmingCharacters(in: .whitespaces); return !c.isEmpty && text.contains(" " + c + " ") }
     }
 
+    /// You go there on a day, and there is nothing to do before: a meeting, a party, an appointment.
+    private var isEvent: Bool {
+        let shown = left.filter { !$0.small }
+        guard hasDate, let first = shown.first, !shown.contains(where: { Words.errands.contains($0.stem) }) else { return false }
+        guard !startsWithVerb || ["rencontrer", "meet"].contains(first.key) else { return false }
+        return kind == .meeting || (kind == .plain && shown.contains { Words.events.contains($0.key) })
+    }
+
     // MARK: the card
 
     var draft: CardDraft? {
@@ -594,7 +622,7 @@ private struct Fragment {
         // The date is asked for, so "next week" has done its job.
         if evaluation, day == nil { for i in vague { me.words[i].gone = true } }
         guard me.hasContent else { return nil }
-        let list: CardList = evaluation ? .evaluations : (isSchool || studies ? .school : .other)
+        let list: CardList = evaluation ? .evaluations : isEvent ? .event : (isSchool || studies ? .school : .other)
         let kind = self.kind
         let named = evaluation && kind != .meeting ? me.evaluationTitle() : nil
         var title = named?.title ?? me.plainTitle(me.words.filter { !$0.gone })
@@ -602,7 +630,7 @@ private struct Fragment {
         guard !title.isEmpty else { return nil }
         var when = day
         if let time, let day { when = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: day) }
-        return CardDraft(title: title, list: list, kind: kind, date: when, hasTime: time != nil, course: kind == .exam ? named?.course : nil, place: place, words: source)
+        return CardDraft(title: title, list: list, kind: kind, date: when, hasTime: time != nil, course: kind == .exam ? named?.course : nil, place: place, words: source, minutes: minutes)
     }
 
     /// "Chimie: Exam, chapitres 1 à 5". Nil when the note reads like a sentence.

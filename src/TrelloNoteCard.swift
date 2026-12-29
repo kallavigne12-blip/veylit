@@ -10,6 +10,7 @@ private extension CardList {
         case .evaluations: return "ÉVAL"
         case .school: return "SCHOOL"
         case .other: return "OTHER"
+        case .event: return "EVENT"
         }
     }
 }
@@ -93,7 +94,7 @@ struct TrelloNoteCard: View {
                 .onExitCommand { IslandController.shared?.collapse() }
             if note.text.isEmpty, note.pictures.isEmpty {
                 // The editor keeps 5 points free on its left.
-                Text("exam stats 12 feb 30%, meeting mardi 14h, or paste a picture").font(.system(size: 14)).foregroundStyle(Ink.quaternary)
+                Text("exam stats 12 feb 30%, souper samedi 19h, or paste a picture").font(.system(size: 14)).foregroundStyle(Ink.quaternary)
                     .padding(.leading, 5).allowsHitTesting(false)
             }
         }
@@ -122,7 +123,7 @@ struct TrelloNoteCard: View {
             .frame(height: CGFloat(max(1, min(Self.rows, note.added.count))) * Self.checkRow)
             .padding(.bottom, Space.s)
             HStack(spacing: Space.s) {
-                NoteStatus(quiet: "Evaluations go in your calendar when you press All good.")
+                NoteStatus(quiet: "Evaluations and events go in your calendar when you press All good.")
                 Spacer(minLength: 0)
                 Button("Later") { note.postponeCheck() }.buttonStyle(ChipButtonStyle())
                 Button("All good  ⌘↩") { note.finishCheck() }
@@ -152,7 +153,7 @@ private struct CardLine: View {
     var body: some View {
         HStack(spacing: Space.s) {
             lists
-            Circle().fill(card.kind.color).frame(width: 7, height: 7).help(card.kind.label.map { "The \($0) label" } ?? "No label")
+            Circle().fill(card.list == .event ? Color.blue : card.kind.color).frame(width: 7, height: 7).help(card.list == .event ? "No Trello card" : card.kind.label.map { "The \($0) label" } ?? "No label")
             TextField("Title", text: Binding(get: { card.title }, set: { title in if title != card.title { with { $0.title = title } } }))
                 .textFieldStyle(.plain).font(.system(size: 13, weight: .semibold)).help(card.title)
             if showsPlace, let place = card.place {
@@ -173,7 +174,7 @@ private struct CardLine: View {
                         .background(Capsule().fill(on ? Color.white.opacity(0.92) : .clear))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain).help("Put it in \(list.name)").accessibilityLabel(list.name).accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(.plain).help(list == .event ? "Only in your calendar, without a Trello card" : "Put it in \(list.name)").accessibilityLabel(list.name).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(2).background(Capsule().fill(Ink.well)).fixedSize()
@@ -199,7 +200,7 @@ private struct CardLine: View {
                     .background(Capsule().fill(missing ? Ink.alarm.opacity(urgent ? 0.34 : 0.16) : .clear))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(missing ? "An evaluation needs a date" : doubt ?? "Change the date")
+            .buttonStyle(.plain).help(missing ? "Your calendar needs a date" : doubt ?? "Change the date")
         }
     }
 
@@ -224,7 +225,7 @@ private struct ConfirmRow: View {
                     .frame(width: 24, height: TrelloNoteCard.row).contentShape(Rectangle())
             }
             .buttonStyle(.plain).onHover { hover = $0 }.disabled(note.phase == .sending)
-            .help(off ? "Take it off the board" : (card.list == .evaluations ? "It's right. Put it in my calendar" : "It's right"))
+            .help(off ? (one.isLocal ? "Forget it" : "Take it off the board") : (card.list == .evaluations || card.list == .event ? "It's right. Put it in my calendar" : "It's right"))
             .accessibilityLabel("Confirm \(card.title)")
             CheckRow(one: one)
         }
@@ -272,8 +273,8 @@ private struct CheckRow: View {
                     Image(systemName: off ? "arrow.uturn.backward" : "archivebox").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(off ? Ink.alarm : Ink.secondary)
                 }
                 .buttonStyle(IconButtonStyle(size: 20))
-                .help(off ? "Keep this" : (one.before == nil ? "Archive this card when you confirm" : "Put the card back as it was when you confirm"))
-                .accessibilityLabel(off ? "Keep this" : (one.before == nil ? "Archive this card" : "Put the card back as it was"))
+                .help(off ? "Keep this" : one.isLocal ? "Forget this when you confirm" : (one.before == nil ? "Archive this card when you confirm" : "Put the card back as it was when you confirm"))
+                .accessibilityLabel(off ? "Keep this" : one.isLocal ? "Forget this" : (one.before == nil ? "Archive this card" : "Put the card back as it was"))
             }
             .frame(height: 20)
         }
@@ -297,7 +298,7 @@ private struct NoteFoot: View {
             if !note.connected {
                 Button("Connect Trello…") { AppDelegate.shared?.openSettings(pane: .notes) }.buttonStyle(ChipButtonStyle(tinted: Ink.focus))
             } else if (!note.canUndo && note.waiting.isEmpty) || !note.drafts.isEmpty || !note.pictures.isEmpty {
-                Button(!note.pictures.isEmpty ? "Read and create  ⌘↩" : note.drafts.count > 1 ? "Create \(note.drafts.count) cards  ⌘↩" : "Create card  ⌘↩") { note.send() }
+                Button(!note.pictures.isEmpty ? "Read and create  ⌘↩" : Self.create(note.drafts)) { note.send() }
                     .buttonStyle(ChipButtonStyle(prominent: note.canSend, tint: Ink.focus))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!note.canSend)
@@ -306,13 +307,19 @@ private struct NoteFoot: View {
         .frame(height: 28)
     }
 
+    private static func create(_ drafts: [CardDraft]) -> String {
+        let events = drafts.filter { $0.list == .event }.count, n = drafts.count
+        if events == 0 { return n > 1 ? "Create \(n) cards  ⌘↩" : "Create card  ⌘↩" }
+        return events == n ? (n > 1 ? "Save \(n) events  ⌘↩" : "Save event  ⌘↩") : "Create \(n)  ⌘↩"
+    }
+
     private func hint(_ note: TrelloNoteModel) -> String {
         if !note.unconfirmed.isEmpty {
             guard let name = note.calendarName else { return CardCalendar.allowed ? "First add Google Calendar in Settings > Notes." : "First connect your calendar in Settings > Notes." }
             return "Click a circle to put it in your calendar, \(name)."
         }
-        guard note.drafts.contains(where: { $0.list == .evaluations }) else { return "Each thing you write becomes a card." }
-        guard let name = note.calendarName else { return "Your calendar isn't connected, so only Trello gets it." }
+        guard note.drafts.contains(where: { $0.list == .evaluations || $0.list == .event }) else { return "Each thing you write becomes a card or an event." }
+        guard let name = note.calendarName else { return "Your calendar isn't connected. Do it in Settings > Notes." }
         return "Goes in your calendar, \(name), once you check it."
     }
 }
@@ -324,7 +331,7 @@ private struct NoteStatus: View {
     var body: some View {
         let note = TrelloNoteModel.shared
         HStack(spacing: Space.s) {
-            if note.asksForDate { line("When is it? An evaluation needs a date.", Ink.alarm) } else { progress(note.phase) }
+            if note.asksForDate { line("When is it? Your calendar needs a date.", Ink.alarm) } else { progress(note.phase) }
         }
     }
 
@@ -393,14 +400,14 @@ struct TrelloSettings: View {
                 } label: { if let problem = note.problem { Text(problem).foregroundStyle(.red) } else { Text("3. Connect") } }
             }
         } header: { Text("Notes to Trello cards") } footer: {
-            Text("Press ⌃⌥N and write. Exam words go to ÉVALUATIONS, school words to SCHOOL and the rest to OTHER. The key and token stay in this Mac's keychain.")
+            Text("Press ⌃⌥N and write. Exam words go to ÉVALUATIONS, school words to SCHOOL and the rest to OTHER. What you attend on a date, like a party or a meeting, only goes in your calendar. The key and token stay in this Mac's keychain.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: note.connected) { _, on in if on { key = ""; token = "" } }
 
         Section {
             if CalendarModel.shared.connected || CardCalendar.allowed {
-                Picker("Calendar for evaluations", selection: $calendar) {
+                Picker("Calendar for evaluations and events", selection: $calendar) {
                     Text("Automatic (\(note.calendarName ?? "none"))").tag("")
                     ForEach(CardCalendar.choices, id: \.calendarIdentifier) { c in Text("\(c.title) · \(c.source?.title ?? "")").tag(c.calendarIdentifier) }
                 }
@@ -412,14 +419,14 @@ struct TrelloSettings: View {
                     }
                 }
             } else {
-                LabeledContent("Calendar for evaluations") { Button("Connect Calendar…") { CalendarEngine.shared.connect() } }
+                LabeledContent("Calendar for evaluations and events") { Button("Connect Calendar…") { CalendarEngine.shared.connect() } }
             }
             TextField("Your courses", text: $courses, prompt: Text("Stats, Thermo"))
                 .onChange(of: courses) { _, new in
                     note.courses = new.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 }
         } footer: {
-            Text("Once you check them, evaluations go in this calendar as all-day events, with a reminder one week before. A course name alone is enough to send a card to SCHOOL, and new ones are added when you write an exam.")
+            Text("Once you check them, evaluations go in this calendar as all-day events, with a reminder one week before. Events go in it too, at their time, for one hour unless you write an end. A course name alone is enough to send a card to SCHOOL, and new ones are added when you write an exam.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { note.lookAtCalendar() }
@@ -453,7 +460,7 @@ struct TrelloSettings: View {
                 }), displayedComponents: .hourAndMinute)
             }
         } footer: {
-            Text("Once a day, the island shows the cards your notes made, beside the words you wrote. You can fix a list, date, title or room there, and Trello follows. Evaluations go in your calendar only once you confirm them. You can also do that any time, with the circles under the note.")
+            Text("Once a day, the island shows the cards your notes made, beside the words you wrote. You can fix a list, date, title or room there, and Trello follows. Evaluations and events go in your calendar only once you confirm them. You can also do that any time, with the circles under the note.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

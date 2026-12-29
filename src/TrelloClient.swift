@@ -38,10 +38,14 @@ struct CardEvent: Codable, Equatable, Sendable {
         }
     }
 
-    static func summary(_ cards: [CardDraft], updated: Int = 0) -> String {
+    static func summary(_ all: [CardDraft], updated: Int = 0) -> String {
+        let cards = all.filter { $0.list != .event }, events = all.count - cards.count
+        let wait = events == 0 ? "" : events == 1 ? "1 event waits for your click" : "\(events) events wait for your click"
+        guard !cards.isEmpty else { return wait }
         let s = updated == cards.count ? (updated == 1 ? "Updated the card you already had" : "Updated \(updated) cards you already had")
             : updated > 0 ? "\(cards.count - updated) added, \(updated) updated"
             : cards.count == 1 ? "Added to \(cards[0].list.name)" : "\(cards.count) cards added"
+        guard wait.isEmpty else { return s + ". " + wait }
         return s + (cards.contains { $0.list == .evaluations } ? ". Your calendar gets it once you check it" : "")
     }
 }
@@ -109,10 +113,10 @@ struct TrelloClient: Sendable {
         func fold(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().trimmingCharacters(in: .whitespaces) }
         for board in boards {
             var lists: [String: String] = [:]
-            for list in CardList.allCases {
+            for list in CardList.onBoard {
                 if let match = board.lists?.first(where: { fold($0.name) == fold(list.name) }) { lists[list.rawValue] = match.id }
             }
-            guard lists.count == CardList.allCases.count else { continue }
+            guard lists.count == CardList.onBoard.count else { continue }
             let all: [Label] = try await get("boards/\(board.id)/labels", ["limit": "100"])
             var labels: [String: String] = [:]
             for label in all { if let color = label.color, labels[color] == nil { labels[color] = label.id } }

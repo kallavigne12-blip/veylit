@@ -132,7 +132,15 @@ final class StandIn: URLProtocol {
     let moved = CardEvent.moved(links, cards, calendar: calendar)
     check(moved.count == 1 && moved[0].link.card == "c2" && moved[0].day == day(20), "an event moves only when its card changes day")
     check(CardEvent.summary([exam]) == "Added to ÉVALUATIONS. Your calendar gets it once you check it", "says the calendar waits")
-    check(CardCheck.summary(corrected: 1, events: 1, withoutEvent: 0) == "Checked, and 1 card corrected. 1 evaluation is in your calendar", "says what the check did")
+    check(CardCheck.summary(corrected: 1, events: 1, withoutEvent: 0) == "Checked, and 1 card corrected. 1 date is in your calendar", "says what the check did")
+
+    print("Events")
+    let party = CardDraft(title: "Party", list: .event, kind: .plain, date: day(9), words: "party jan 9")
+    let waits = AddedCard(id: AddedCard.newID(), url: nil, added: day(1), card: party)
+    check(CardEvent.summary([party]) == "1 event waits for your click" && CardEvent.summary([exam, party, party]) == "Added to ÉVALUATIONS. 2 events wait for your click", "says that events wait")
+    check(CardCheck.refreshed([waits], [], on: board, calendar: calendar) == [waits], "an event stays, although Trello doesn't have it")
+    check(CardCheck.evaluations([waits]).count == 1 && waits.isLocal && CardCheck.isDue([waits], now: day(2, 22), last: nil, minute: 21 * 60, calendar: calendar), "it waits under the note, and in the evening check")
+    check(CardDraft(title: "x", list: .event, kind: .plain).needsDate && !CardList.onBoard.contains(.event), "it needs a date, and has no list on the board")
 }
 
 Task { @MainActor in

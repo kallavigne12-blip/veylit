@@ -2,6 +2,7 @@
 // CardNote.swift reads the words. TrelloClient.swift makes the cards. CardCheck.swift knows when to look them over.
 // Evaluations also get an all-day event
 // in the calendar, with a reminder a week before, and the event follows when the card's date changes.
+// Parties, meetings and other events get no card: they wait under the note until you put them in the calendar.
 
 import AppKit
 @preconcurrency import EventKit
@@ -128,6 +129,26 @@ enum CardCalendar {
         return id
     }
 
+    /// A party or a meeting: all day, or for an hour unless the note gives an end. Twice the same makes one.
+    static func addEvent(_ card: CardDraft) throws {
+        if let problem { throw problem }
+        guard let calendar = target, let date = card.date else { throw CalendarProblem.refused("") }
+        let start = card.hasTime ? date : Calendar.current.startOfDay(for: date), end = card.hasTime ? start.addingTimeInterval(Double(card.minutes ?? 60) * 60) : start
+        let near = store.predicateForEvents(withStart: start, end: start.addingTimeInterval(card.hasTime ? 60 : 86400), calendars: [calendar])
+        if store.events(matching: near).contains(where: { $0.title == card.title && $0.isAllDay != card.hasTime && ($0.isAllDay || $0.startDate == start) }) { return }
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        event.title = card.title
+        event.location = card.place
+        event.isAllDay = !card.hasTime
+        event.startDate = start
+        event.endDate = end
+        do { try store.save(event, span: .thisEvent, commit: true) } catch {
+            Logger(subsystem: "app.veylit.mac", category: "calendar").error("Couldn't save an event: \(error.localizedDescription, privacy: .public)")
+            throw CalendarProblem.refused(error.localizedDescription)
+        }
+    }
+
     private static func find(_ link: CardEvent) -> EKEvent? {
         if let event = store.event(withIdentifier: link.event) { return event }
         // Google can give an event a new ID when it syncs.
@@ -220,7 +241,7 @@ final class TrelloNoteModel {
 
     @ObservationIgnored private var changes: [Int: Change] = [:]
     @ObservationIgnored private var keys: TrelloKeys?
-    @ObservationIgnored private var lastSent: (text: String, pictures: [String], cards: [String], changed: [AddedCard])?
+    @ObservationIgnored private var lastSent: (text: String, pictures: [String], cards: [String], events: [String], changed: [AddedCard])?
     @ObservationIgnored private var sentCount = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var following = false
@@ -389,6 +410,10 @@ final class TrelloNoteModel {
         var made: [AddedCard] = []
         do {
             for one in note.cards {
+                if one.card.list == .event {
+                    made.append(AddedCard(id: AddedCard.newID(), url: nil, added: Date(), card: one.card, filled: one.filled, seen: one.seen, mail: one.mail, noMail: one.noMail))
+                    continue
+                }
                 if let same = one.same {
                     var old = CardCheck.draft(same, on: board)
                     let before = old.card
@@ -424,13 +449,14 @@ final class TrelloNoteModel {
         learn(from: note.cards.map(\.card))
         let ids = Set(made.map(\.id)), changed = made.filter { $0.before != nil }
         setAdded(added.filter { !ids.contains($0.id) } + made)
-        lastSent = (text: note.text, pictures: note.pictures, cards: made.filter { $0.before == nil }.map(\.id), changed: changed)
+        lastSent = (text: note.text, pictures: note.pictures, cards: made.filter { $0.before == nil && !$0.isLocal }.map(\.id), events: made.filter(\.isLocal).map(\.id), changed: changed)
         say(CardEvent.summary(made.map(\.card), updated: changed.count))
         return true
     }
 
     /// Removes a card the note made, or puts back one it changed.
     private func takeOff(_ one: AddedCard, on board: TrelloBoard, with client: TrelloClient) async throws {
+        if one.isLocal { return }
         if let before = one.before { try await client.update(one.id, from: one.card, to: before, more: one.moreBefore, oldMore: one.more, on: board) }
         else { try await client.delete(one.id) }
     }
@@ -464,7 +490,7 @@ final class TrelloNoteModel {
             // An event exists only if the card was checked in the meantime.
             for link in links where last.cards.contains(link.card) { CardCalendar.remove(link) }
             setLinks(links.filter { !last.cards.contains($0.card) })
-            setAdded(added.filter { one in !last.cards.contains(one.id) && !last.changed.contains { $0.id == one.id } })
+            setAdded(added.filter { one in !last.cards.contains(one.id) && !last.events.contains(one.id) && !last.changed.contains { $0.id == one.id } })
             giveBack(last.text, last.pictures)
             phase = failed == 0 ? .writing : .failed("\(failed) of the cards couldn't be put back. Check Trello.")
         }
@@ -539,7 +565,7 @@ final class TrelloNoteModel {
         guard CardCheck.isDue(added, now: Date(), last: last, minute: minute) else { return }
         P.set(Date(), "noteChecked")
         asked = true
-        LiveCenter.shared.post(title: CardCheck.title(added.count), detail: "Evaluations go in your calendar once you check them.", kind: "cards")
+        LiveCenter.shared.post(title: CardCheck.title(added.count), detail: "Evaluations and events go in your calendar once you check them.", kind: "cards")
     }
 
     /// Reads the cards again, so the check shows what is in Trello and not what we remember.
@@ -590,7 +616,7 @@ final class TrelloNoteModel {
     func confirm(_ one: AddedCard) {
         asksForDate = false
         // Without a calendar there is nowhere to put it, so it stays under the note.
-        if checked(one).list == .evaluations, !dropped.contains(one.id), let problem = CardCalendar.problem {
+        if [.evaluations, .event].contains(checked(one).list), !dropped.contains(one.id), let problem = CardCalendar.problem {
             phase = .failed(problem.text)
             return
         }
@@ -608,7 +634,27 @@ final class TrelloNoteModel {
                 // It stays in the check until it has a date.
                 if !dropped.contains(one.id), !one.elsewhere, new.needsDate { undated = true; continue }
                 do {
-                    if dropped.contains(one.id), let before = one.before {
+                    if dropped.contains(one.id), one.isLocal {
+                        corrected += 1
+                    } else if !dropped.contains(one.id), new.list == .event {
+                        try CardCalendar.addEvent(new)
+                        events += 1
+                        if let lesson = CardLesson(from: one.card, to: new) { learn([lesson]) }
+                        // You turned a card into an event, so Trello's archive gets the card.
+                        if !one.isLocal { corrected += 1; try matchEvent(one, nil); try await client.archive(one.id) }
+                    } else if !dropped.contains(one.id), one.isLocal {
+                        // It's a card after all.
+                        let card = try await client.create(new, more: CardFill.withLink("", one.mail), on: board)
+                        var real = one
+                        real.id = card.id; real.url = card.url; real.card = new; real.more = CardFill.withLink("", one.mail)
+                        setAdded(added.map { $0.id == one.id ? real : $0 })
+                        fixed[one.id] = nil
+                        corrected += 1
+                        if let lesson = CardLesson(from: one.card, to: new) { learn([lesson]) }
+                        try matchEvent(real, new)
+                        if links.contains(where: { $0.card == real.id }) { events += 1 }
+                        done.insert(real.id)
+                    } else if dropped.contains(one.id), let before = one.before {
                         // You had this card before the note changed it, so it stays.
                         try await client.update(one.id, from: one.card, to: before, more: one.moreBefore, oldMore: one.more, on: board)
                         if links.contains(where: { $0.card == one.id }) { try matchEvent(one, before) }

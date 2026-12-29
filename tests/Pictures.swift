@@ -68,9 +68,13 @@ func draw() {
     func exam(_ id: String, _ title: String, _ days: Double) -> AddedCard {
         AddedCard(id: id, url: nil, added: now, card: CardDraft(title: title, list: .evaluations, kind: .exam, date: calendar.startOfDay(for: soon(days * 24)), place: "B-204", words: "exam " + title), seen: true)
     }
-    TrelloNoteModel.shared.pretend(board, [exam("1", "Stats: Exam (30%)", 8), exam("2", "Thermo: Quiz", 12)])
+    let party = AddedCard(id: AddedCard.newID(), url: nil, added: now, card: CardDraft(title: "Fête Alex", list: .event, kind: .plain, date: calendar.startOfDay(for: soon(72)), words: "fête alex 9 janvier"), seen: true)
+    TrelloNoteModel.shared.pretend(board, [party, exam("1", "Stats: Exam (30%)", 8), exam("2", "Thermo: Quiz", 12)])
     island.tab = .note
     shot("note", TrelloNoteCard())
+    TrelloNoteModel.shared.text = "fete alex 9 janvier, meeting bcd 2 janvier 14h30, acheter cadeau alex 9 janvier"
+    shot("note-events", TrelloNoteCard())
+    TrelloNoteModel.shared.text = ""
 
     // The locked screen, at the size of a 13-inch MacBook Air.
     var toronto = Calendar(identifier: .gregorian); toronto.timeZone = TimeZone(identifier: "America/Toronto")!

@@ -28,6 +28,11 @@ struct AddedCard: Codable, Equatable, Identifiable, Sendable {
     var noMail: Bool?
     /// The course's regular class in the calendar.
     var classTitle: String?
+
+    private static let localID = "event-"
+    static func newID() -> String { localID + UUID().uuidString }
+    /// An event that waits for your click. Trello doesn't know about it.
+    var isLocal: Bool { id.hasPrefix(Self.localID) }
 }
 
 enum CardCheck {
@@ -48,10 +53,10 @@ enum CardCheck {
         return added.contains { $0.added < start }
     }
 
-    /// The evaluations that aren't in the calendar yet because nobody confirmed them, soonest first.
+    /// The evaluations and events that aren't in the calendar yet because nobody confirmed them, soonest first.
     /// One you just moved to another list stays in sight until you confirm it.
     static func evaluations(_ added: [AddedCard]) -> [AddedCard] {
-        added.filter { $0.card.list == .evaluations && !$0.elsewhere }.sorted { ($0.card.date ?? .distantPast) < ($1.card.date ?? .distantPast) }
+        added.filter { ($0.card.list == .evaluations && !$0.elsewhere) || $0.isLocal }.sorted { ($0.card.date ?? .distantPast) < ($1.card.date ?? .distantPast) }
     }
 
     /// Dated cards in ÉVALUATIONS that nobody was asked about, or whose event was never saved. The ones that are over stay out.
@@ -71,8 +76,9 @@ enum CardCheck {
         var now: [String: TrelloClient.Card] = [:]
         for card in cards { now[card.id] = card }
         var lists: [String: CardList] = [:]
-        for list in CardList.allCases { if let id = board.lists[list.rawValue] { lists[id] = list } }
+        for list in CardList.onBoard { if let id = board.lists[list.rawValue] { lists[id] = list } }
         return added.compactMap { one in
+            if one.isLocal { return one }
             guard let seen = now[one.id] else { return nil }
             var new = one
             new.card.title = seen.name
@@ -91,7 +97,7 @@ enum CardCheck {
 
     /// A card from the board, the way the note sees it. Without a time, a card is due at 9 AM.
     static func draft(_ card: TrelloClient.Card, on board: TrelloBoard, calendar: Calendar = .current) -> AddedCard {
-        let list = CardList.allCases.first { board.lists[$0.rawValue] == card.idList }
+        let list = CardList.onBoard.first { board.lists[$0.rawValue] == card.idList }
         let (room, more) = place(card.desc ?? "")
         var new = CardDraft(title: card.name, list: list ?? .other, kind: .plain, date: card.date, place: room)
         if let date = card.date {
@@ -113,7 +119,7 @@ enum CardCheck {
     /// What the check did, for the line under the note.
     static func summary(corrected: Int, events: Int, withoutEvent: Int) -> String {
         var s = corrected == 0 ? "All checked" : (corrected == 1 ? "Checked, and 1 card corrected" : "Checked, and \(corrected) cards corrected")
-        if events > 0 { s += events == 1 ? ". 1 evaluation is in your calendar" : ". \(events) evaluations are in your calendar" }
+        if events > 0 { s += events == 1 ? ". 1 date is in your calendar" : ". \(events) dates are in your calendar" }
         if withoutEvent > 0 { s += ". Not in your calendar: connect it in Settings" }
         return s
     }

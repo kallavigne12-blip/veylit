@@ -31,6 +31,10 @@ let full = CardFill.Answer(card: 1, date: "2027-01-12", date_source: 1, time: "0
 let (done, filled) = CardFill.apply(full, to: bare, clues: clues, now: now, calendar: calendar)
 check(done.date == at(12, 9, 30) && done.hasTime && done.place == "Local B-314", "fills the date, time and room")
 check(CardFill.summary(filled) == "AI added date, time and room from Stats, Jan 12", "says where they came from")
+let asEvent = CardFill.Answer(card: 1, list: .event, kind: .meeting)
+check(CardFill.apply(asEvent, to: bare, clues: clues, now: now, calendar: calendar).0.list == bare.list, "an event needs a day")
+var dated = bare; dated.date = at(12)
+check(CardFill.apply(asEvent, to: dated, clues: clues, now: now, calendar: calendar).0.list == .event, "with one, the AI can say it's an event")
 var mine = bare; mine.date = at(20, 14); mine.hasTime = true; mine.place = "Local A-1"; mine.mine = [.date]
 check(CardFill.apply(full, to: mine, clues: clues, now: now, calendar: calendar).0 == mine, "never changes what you wrote")
 var wrong = full; wrong.date_source = 9; wrong.time_source = nil; wrong.place_source = 40
