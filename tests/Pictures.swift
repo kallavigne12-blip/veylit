@@ -50,7 +50,8 @@ func draw() {
     TrelloNoteModel.shared.pretend(board, [])
     let mails = [BrainState.Mail(id: "18c2f0a1b2c3d4e5", latest: "1", from: "Sam Rivera", subject: "Thursday's meeting", why: "Asks if 2 PM still works for you", draft: "Hi Sam,\n\n2 PM works for me."),
                  .init(id: "18c2f0a1b2c3d4e6", latest: "1", from: "Maya Chen", subject: "Budget numbers", why: "Needs your numbers before Friday", draft: "Hi Maya,"),
-                 .init(id: "text 1", latest: "1", from: "Alex Roy", subject: "2 h ago", why: "Asks if you come tonight", draft: "Hey! [yes / no]", chat: "+15145550123")]
+                 .init(id: "text 1", latest: "1", from: "Alex Roy", subject: "2 h ago", why: "Asks if you come tonight", draft: "Hey! [yes / no]", chat: "+15145550123"),
+                 .init(id: "messenger Lea", latest: "1", from: "Lea Martin", subject: "5 min ago", why: "Are you bringing the charger?", draft: "", messenger: true)]
     BrainModel.shared.pretend([.init(id: "0", title: "Alex's birthday", start: midnight, end: midnight.addingTimeInterval(86400), allDay: true),
                                .init(id: "1", title: "Stats", start: soon(-0.5), end: soon(0.5), place: "B-204"),
                                .init(id: "2", title: "Club call", start: soon(1), end: soon(2), join: URL(string: "https://meet.google.com/"))],

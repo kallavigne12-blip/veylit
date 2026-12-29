@@ -1,5 +1,5 @@
 // Reads the last two weeks of the Messages app on this Mac, and the names in Contacts. Both files are opened for reading
-// only, and only with the Full Disk Access that you give in System Settings.
+// only, and only with the Full Disk Access that you give in System Settings. The same goes for the Messenger notifications.
 
 import Foundation
 import SQLite3
@@ -61,14 +61,15 @@ enum TextStore {
         return out
     }
 
-    private struct Row {
+    struct Row {
         let s: OpaquePointer
         func int(_ i: Int32) -> Int64 { sqlite3_column_int64(s, i) }
+        func double(_ i: Int32) -> Double { sqlite3_column_double(s, i) }
         func text(_ i: Int32) -> String? { sqlite3_column_text(s, i).map { String(cString: $0) } }
         func data(_ i: Int32) -> Data? { sqlite3_column_blob(s, i).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(s, i))) } }
     }
 
-    private static func rows(_ path: String, _ sql: String, _ each: (Row) -> Void) throws {
+    static func rows(_ path: String, _ sql: String, _ each: (Row) -> Void) throws {
         var db: OpaquePointer?, s: OpaquePointer?
         defer { sqlite3_finalize(s); sqlite3_close(db) }
         guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else { throw Failure.unreadable }
@@ -81,5 +82,29 @@ enum TextStore {
             default: throw Failure.unreadable
             }
         }
+    }
+}
+
+enum MessengerStore {
+    /// Where macOS keeps what Notification Center shows. It moved in macOS 15.
+    private static var file: String? {
+        var folder = [CChar](repeating: 0, count: Int(PATH_MAX))
+        confstr(_CS_DARWIN_USER_DIR, &folder, folder.count)
+        return [NSHomeDirectory() + "/Library/Group Containers/group.com.apple.usernoted/db2/db", String(cString: folder) + "com.apple.notificationcenter/db2/db"]
+            .first { FileHandle(forReadingAtPath: $0) != nil }
+    }
+
+    static func notes(path: String? = nil) throws -> [MessengerNote] {
+        guard let file = path ?? file else { throw TextStore.Failure.noAccess }
+        var out: [MessengerNote] = []
+        // Other apps' notifications stay unread.
+        try TextStore.rows(file, """
+            SELECT r.data, r.delivered_date, a.identifier FROM record r JOIN app a ON a.app_id = r.app_id
+            WHERE a.identifier LIKE 'com.google.chrome%' OR a.identifier LIKE '%facebook%' OR a.identifier LIKE '%messenger%'
+            """) { r in
+            guard let data = r.data(0) else { return }
+            if let note = Messenger.read(data, app: r.text(2) ?? "", date: r.double(1) > 0 ? Date(timeIntervalSinceReferenceDate: r.double(1)) : nil) { out.append(note) }
+        }
+        return out
     }
 }

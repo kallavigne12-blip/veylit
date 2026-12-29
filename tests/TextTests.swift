@@ -41,6 +41,19 @@ check(TextCheck.mail(friend, now: now).key != TextCheck.mail(chat("+15145550123"
 let old = try! JSONDecoder().decode(BrainState.Mail.self, from: Data(#"{"id":"18c2f0a1b2c3d4e5","latest":"1","from":"","subject":"","why":"","draft":""}"#.utf8))
 check(!old.isText && old.link != nil, "saved emails still open")
 
+func note(_ title: String, _ under: String, _ body: String, id: String = "x", app: String = "com.google.Chrome", ago: Double = 60) -> MessengerNote? {
+    let req: [String: Any] = ["titl": title, "subt": under, "body": body, "iden": id]
+    let data = try! PropertyListSerialization.data(fromPropertyList: ["app": app, "req": req] as [String: Any], format: .binary, options: 0)
+    return Messenger.read(data, app: app, date: now.addingTimeInterval(-ago))
+}
+check(note("Lea Martin", "www.facebook.com", "Are you there?")?.words == "Are you there?", "a Messenger notification")
+check(note("Lea Martin", "", "Hi", id: "p#https://www.facebook.com/#0abc") != nil && note("Lea", "", "Hi", app: "com.facebook.Messenger") != nil, "the site can be in the ID, and Messenger speaks for itself")
+check(note("Shop", "notfacebook.com", "Sale") == nil && note("Shop", "facebook.com.example.org", "Sale") == nil && note("News", "example.com", "See Facebook today") == nil, "no other website")
+check(note("Facebook", "facebook.com", "You have memories") == nil && Messenger.read(Data("no".utf8), app: "com.google.Chrome", date: now) == nil, "nor what isn't a message")
+let first = note("Lea", "facebook.com", "one", ago: 600)!, second = note("Lea", "facebook.com", "two", ago: 60)!, other = note("Max", "facebook.com", "hey", ago: 300)!
+check(Messenger.merge([first, other], into: [second], now: now).map(\.words) == ["two", "hey"] && Messenger.merge([], into: [first], now: now.addingTimeInterval(3 * 86400)).isEmpty, "the newest of each person, for two days")
+check(Messenger.mail(first, now: now).key != Messenger.mail(second, now: now).key && Messenger.mail(first, now: now).link == Messenger.home, "a new one comes back after you cleared it")
+
 check(TextCheck.bare("+1 (514) 555-0123") == TextCheck.bare("5145550123") && TextCheck.bare("A@B.com") == "a@b.com", "the same number")
 func archive(_ s: String) -> Data {
     let u = Array(s.utf8), size: [UInt8] = u.count < 0x80 ? [UInt8(u.count)] : [0x81, UInt8(u.count & 255), UInt8(u.count >> 8)]
@@ -73,6 +86,20 @@ let alex = all.first { !$0.group }!, trip = all.first { $0.group }!
 check(all.count == 2 && alex.name == "Alex Roy" && alex.lines.map(\.words) == ["hey", "Archived words?"], "one person, on iMessage and SMS: \(alex.lines.map(\.words))")
 check(TextCheck.waiting(all, now: now).map(\.name) == ["Alex Roy"] && trip.name == "Trip" && trip.lines.last?.mine == true, "your own like is an answer")
 check((try? TextStore.chats(now: now, path: "/nowhere.db", names: [:])) == nil, "no file")
+try? FileManager.default.removeItem(atPath: file)
+
+check(sqlite3_open(file, &db) == SQLITE_OK, "a second test file")
+func plist(_ title: String, _ under: String) -> String {
+    try! PropertyListSerialization.data(fromPropertyList: ["req": ["titl": title, "subt": under, "body": "Hello", "iden": "i"]], format: .binary, options: 0).map { String(format: "%02x", $0) }.joined()
+}
+check(sqlite3_exec(db, """
+    CREATE TABLE app(app_id INTEGER PRIMARY KEY, identifier VARCHAR); CREATE TABLE record(rec_id INTEGER PRIMARY KEY, app_id INTEGER, data BLOB, delivered_date REAL);
+    INSERT INTO app VALUES(1,'com.google.Chrome'),(2,'com.example.bank');
+    INSERT INTO record VALUES(1,1,x'\(plist("Lea", "www.facebook.com"))',700000000.5),(2,1,x'\(plist("Shop", "example.com"))',700000001),(3,2,x'\(plist("Bank", "facebook.com"))',700000002);
+    """, nil, nil, nil) == SQLITE_OK, "filled")
+sqlite3_close(db)
+let kept = try! MessengerStore.notes(path: file)
+check(kept.map(\.from) == ["Lea"] && kept[0].date == Date(timeIntervalSinceReferenceDate: 700000000.5), "only Facebook, only from Chrome")
 try? FileManager.default.removeItem(atPath: file)
 #endif
 print("TextTests passed")

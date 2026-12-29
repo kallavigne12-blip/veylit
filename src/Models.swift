@@ -101,7 +101,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         switch self {
         case .media: return "play.fill"
         case .today: return "calendar"
-        case .needs: return "envelope.fill"
+        case .needs: return "exclamationmark.circle.fill"
         case .note: return "square.and.pencil"
         case .focus: return "timer"
         case .spaces: return "square.grid.2x2.fill"

@@ -32,7 +32,9 @@ enum BrainState {
         /// For a text message: the number or address, or nothing for a group. Nil for an email.
         var chat: String? = nil
         var isText: Bool { chat != nil }
-        var link: URL? { isText ? TextCheck.link(chat) : CardFill.mailLink(id).flatMap { URL(string: $0) } }
+        /// A Messenger notification.
+        var messenger: Bool? = nil
+        var link: URL? { messenger == true ? Messenger.home : isText ? TextCheck.link(chat) : CardFill.mailLink(id).flatMap { URL(string: $0) } }
         var key: String { id + " " + latest }
     }
 

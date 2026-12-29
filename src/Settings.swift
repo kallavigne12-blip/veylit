@@ -421,6 +421,7 @@ private struct TodayPane: View {
     @AppStorage("clearShelf") private var clearShelf = true
     @AppStorage("needsMail") private var needsMail = true
     @AppStorage("needsTexts") private var needsTexts = "off"
+    @AppStorage("needsMessenger") private var needsMessenger = false
     var body: some View {
         let cal = CalendarModel.shared, live = LiveCenter.shared
         Form {
@@ -457,6 +458,14 @@ private struct TodayPane: View {
                 if needsTexts != "off", let problem = BrainModel.shared.textProblem { Text(problem).font(.caption).foregroundStyle(.secondary) }
             } footer: {
                 Text("Veylit only reads the Messages app on this Mac, and never sends a text. macOS needs you to turn on Full Disk Access, which also lets an app read your other files. Without AI, nothing leaves this Mac. With drafts, Claude gets the last ten messages of the conversations that wait, including what the other person wrote.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Show new Messenger messages", isOn: $needsMessenger).onChange(of: needsMessenger) { _, _ in BrainModel.shared.messengerChanged() }
+                if needsMessenger, BrainModel.shared.messengerBlocked { Button("Turn On Full Disk Access…") { BrainModel.openDiskAccess() } }
+                if needsMessenger, let problem = BrainModel.shared.messengerProblem { Text(problem).font(.caption).foregroundStyle(.secondary) }
+            } footer: {
+                Text("Veylit reads the notifications that Chrome shows for facebook.com, so allow them there and in System Settings › Notifications. It only sees messages that arrive while Chrome is open, and can't see your answers. No AI, and nothing leaves this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

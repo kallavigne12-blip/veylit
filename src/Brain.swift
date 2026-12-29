@@ -19,8 +19,10 @@ final class BrainModel {
     /// Conversations you hid, until something new arrives in them.
     private var hidden: [String] = P.defaults.stringArray(forKey: "mailHidden") ?? [] { didSet { P.set(hidden, "mailHidden") } }
     private var texts: [BrainState.Mail] = []
-    /// Texts and emails that wait for you.
-    var mails: [BrainState.Mail] { (texts + found).filter { !hidden.contains($0.key) } }
+    private var notes: [MessengerNote] = []
+    private(set) var messengerProblem: String?
+    /// Texts, Messenger notifications and emails that wait for you.
+    var mails: [BrainState.Mail] { (texts + notes.map { Messenger.mail($0, now: Date()) } + found).filter { !hidden.contains($0.key) } }
 
     private(set) var checking = false
     /// The last time Claude really looked.
@@ -29,8 +31,10 @@ final class BrainModel {
     private(set) var problem: String?
 
     private(set) var textProblem: String?
-    /// Messages may only be read once you turn on Full Disk Access.
+    /// Messages and notifications may only be read once you turn on Full Disk Access.
     private(set) var textsBlocked = false
+    private(set) var messengerBlocked = false
+    var blocked: Bool { textsBlocked || messengerBlocked }
     @ObservationIgnored private var tried: Date?
     @ObservationIgnored private var textsRead = Date.distantPast
     @ObservationIgnored private var textsAsked: Date?
@@ -43,6 +47,7 @@ final class BrainModel {
     @ObservationIgnored private var timer: Timer?
 
     static var wantsMail: Bool { P.bool("needsMail", true) }
+    static var wantsMessenger: Bool { P.bool("needsMessenger", false) }
     static var texts: TextCheck.Mode { TextCheck.Mode(rawValue: P.defaults.string(forKey: "needsTexts") ?? "") ?? .off }
     private static var every: Int { P.defaults.object(forKey: "mailEvery") as? Int ?? 1 }
     private static var textFile: URL { P.support("Brain").appendingPathComponent("texts.json") }
@@ -63,7 +68,7 @@ final class BrainModel {
     private func tick() {
         readCards(after: 300)
         if !P.testCopy, !LockCards.isLocked, !Activities.shared.privacy, MailCheck.isDue(tried, now: Date(), opened: false, every: Self.every) { checkMail() }
-        if !LockCards.isLocked { checkTexts(opened: false) }
+        if !LockCards.isLocked { checkTexts(opened: false); checkMessenger() }
         if !LockCards.isLocked { UsageModel.shared.refresh() }
     }
 
@@ -74,6 +79,7 @@ final class BrainModel {
         guard !pretending else { return }
         if MailCheck.isDue(tried, now: Date(), opened: true) { checkMail() }
         checkTexts(opened: true)
+        checkMessenger()
     }
 
     // MARK: the day
@@ -155,6 +161,24 @@ final class BrainModel {
         }
     }
 
+    func checkMessenger() {
+        guard Self.wantsMessenger, !P.testCopy, !pretending, !Activities.shared.privacy else { return }
+        Task {
+            let read = await Task.detached(priority: .utility) { Result { try MessengerStore.notes() } }.value
+            guard Self.wantsMessenger else { return }
+            switch read {
+            case .success(let new):
+                messengerBlocked = false; messengerProblem = nil
+                let all = Messenger.merge(new, into: notes, now: Date())
+                if all != notes { withAnimation(Motion.smooth) { notes = all } }
+            case .failure(TextStore.Failure.noAccess): messengerBlocked = true; messengerProblem = "Veylit can't read your notifications yet."
+            case .failure: messengerProblem = "Your Messenger notifications couldn't be read."
+            }
+        }
+    }
+
+    func messengerChanged() { notes = []; messengerBlocked = false; messengerProblem = nil; checkMessenger() }
+
     private func setTexts(_ new: [BrainState.Mail]) {
         guard new != texts else { return }
         withAnimation(Motion.smooth) { texts = new }
@@ -202,8 +226,10 @@ final class BrainModel {
     }
 
     /// Google Calendar, in Chrome when it's there and in your usual browser when it isn't.
-    static func openCalendar(_ date: Date) {
-        guard let link = DaySlot.calendarLink(date, now: Date()) else { return }
+    static func openCalendar(_ date: Date) { openInChrome(DaySlot.calendarLink(date, now: Date())) }
+
+    static func openInChrome(_ link: URL?) {
+        guard let link else { return }
         guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { return open(link) }
         NSWorkspace.shared.open([link], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
     }

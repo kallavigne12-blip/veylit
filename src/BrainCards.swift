@@ -208,12 +208,12 @@ struct NeedsCard: View {
                 DraftView(mail: mail) { withAnimation(Motion.snappy) { openID = nil } }
             } else if mails.isEmpty {
                 VStack(spacing: 6) {
-                    if !BrainModel.wantsMail, BrainModel.texts == .off {
-                        EmptyCard(symbol: "envelope", title: "Looking through your messages is off", detail: "Turn it on in Settings > Today & Alerts.")
-                    } else if brain.textsBlocked, brain.problem == nil {
-                        EmptyCard(symbol: "message", title: "Veylit can't read your texts yet", detail: "Turn on Full Disk Access for Veylit, then open Veylit again.", actionTitle: "Open System Settings", action: { BrainModel.openDiskAccess() })
+                    if !BrainModel.wantsMail, BrainModel.texts == .off, !BrainModel.wantsMessenger {
+                        EmptyCard(symbol: "exclamationmark.circle", title: "Looking through your messages is off", detail: "Turn it on in Settings > Today & Alerts.")
+                    } else if brain.blocked, brain.problem == nil {
+                        EmptyCard(symbol: "message", title: "Veylit can't read your messages yet", detail: "Turn on Full Disk Access for Veylit, then open Veylit again.", actionTitle: "Open System Settings", action: { BrainModel.openDiskAccess() })
                     } else if !BrainModel.wantsMail {
-                        EmptyCard(symbol: "checkmark.circle", title: "Nobody is waiting on you", detail: brain.textProblem ?? "Texts that need your answer show up here.")
+                        EmptyCard(symbol: "checkmark.circle", title: "Nobody is waiting on you", detail: brain.textProblem ?? brain.messengerProblem ?? "Messages that need your answer show up here.")
                     } else if brain.checking {
                         EmptyCard(symbol: "envelope", title: "Looking through your mail…", detail: "Claude is searching for people who wait for your answer. It takes a minute or two.")
                     } else if let problem = brain.problem {
@@ -221,7 +221,7 @@ struct NeedsCard: View {
                     } else if brain.checked == nil {
                         EmptyCard(symbol: "envelope", title: "Your mail hasn't been checked yet", detail: "Claude looks for people who wait for your answer.", actionTitle: "Check Now", action: { brain.checkMail() })
                     } else {
-                        EmptyCard(symbol: "checkmark.circle", title: "Nobody is waiting on you", detail: BrainModel.texts == .off ? "Emails that need your answer show up here." : "Emails and texts that need your answer show up here.")
+                        EmptyCard(symbol: "checkmark.circle", title: "Nobody is waiting on you", detail: BrainModel.texts == .off && !BrainModel.wantsMessenger ? "Emails that need your answer show up here." : "Emails and messages that need your answer show up here.")
                     }
                     if BrainModel.wantsMail { MailFoot() }
                 }
@@ -255,7 +255,7 @@ private struct MailFoot: View {
             Spacer(minLength: Space.s)
             if brain.checking { ProgressView().controlSize(.small) }
             else {
-                Button { brain.checkMail(); brain.checkTexts(opened: true, now: true) } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold)) }
+                Button { brain.checkMail(); brain.checkTexts(opened: true, now: true); brain.checkMessenger() } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold)) }
                     .buttonStyle(IconButtonStyle(size: 24)).help("Check your mail now").accessibilityLabel("Check your mail now")
             }
         }
@@ -283,6 +283,7 @@ private struct MailRow: View {
                     .frame(width: 30, height: 30).background(Circle().fill(Ink.selected))
                     .overlay(alignment: .bottomTrailing) {
                         if mail.isText { Image(systemName: "message.fill").font(.system(size: 9)).foregroundStyle(.green).offset(x: 2, y: 2).accessibilityLabel("Text message") }
+                        else if mail.messenger == true { Image(systemName: "bolt.horizontal.circle.fill").font(.system(size: 11)).foregroundStyle(.blue).offset(x: 2, y: 2).accessibilityLabel("Messenger") }
                     }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -330,7 +331,11 @@ private struct DraftView: View {
                 Button("No Answer Needed") { BrainModel.shared.hide(mail); back() }.buttonStyle(ChipButtonStyle()).help("Hides it, until they write again")
                 Spacer(minLength: 0)
                 if mail.link != nil {
-                    Button(mail.isText ? "Open in Messages" : "Open in Gmail") { BrainModel.open(mail.link) }.buttonStyle(ChipButtonStyle())
+                    Button(mail.messenger == true ? "Open Messenger" : mail.isText ? "Open in Messages" : "Open in Gmail") {
+                        guard mail.messenger == true else { return BrainModel.open(mail.link) }
+                        // Veylit can't see your answer there, so opening it counts as one.
+                        BrainModel.openInChrome(mail.link); BrainModel.shared.hide(mail); back()
+                    }.buttonStyle(ChipButtonStyle())
                 }
                 if !mail.draft.isEmpty { Button(copied ? "Copied" : "Copy Draft") {
                     NSPasteboard.general.clearContents()
