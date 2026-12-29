@@ -5,7 +5,11 @@
 
 import Foundation
 
-struct TextLine: Equatable, Sendable { var mine: Bool, who: String, words: String, date: Date, id: String }
+struct TextLine: Equatable, Sendable {
+    var mine: Bool, who: String, words: String, date: Date, id: String
+    /// You haven't opened it yet, here or on your iPhone.
+    var unread = false
+}
 
 struct TextChat: Equatable, Sendable {
     /// The phone number or address, or the ID of a group.
@@ -34,11 +38,12 @@ enum TextCheck {
     /// Shops, banks and codes write from numbers with a few digits, or from a name.
     static func isShortCode(_ id: String) -> Bool { !id.contains("@") && id.filter(\.isNumber).count < 7 }
 
-    /// Without Claude: leaves out the "ok thanks", and in a group keeps only a question.
+    /// Without Claude: keeps what you haven't read. After that, leaves out the "ok thanks". In a group, only a question counts.
     static func asks(_ chat: TextChat) -> Bool {
         let since = chat.lines.reversed().prefix { !$0.mine }.map(\.words)
         if since.contains(where: { $0.contains("?") }) { return true }
         if chat.group { return false }
+        if chat.lines.last?.unread == true { return true }
         let closing: Set<String> = ["ok", "okay", "k", "kk", "thanks", "thank", "you", "thx", "ty", "merci", "parfait", "perfect", "great", "nice", "cool", "super", "good", "lol", "haha", "hahaha", "mdr",
                                     "bye", "night", "bonne", "nuit", "soiree", "journee", "daccord", "d", "accord", "np", "yes", "no", "oui", "non", "sounds", "see", "ya", "a", "demain", "tantot", "love"]
         let words = (since.first ?? "").folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)

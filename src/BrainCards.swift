@@ -250,13 +250,14 @@ private struct MailFoot: View {
         let brain = BrainModel.shared
         HStack(spacing: Space.s) {
             TimelineView(.periodic(from: .now, by: 30)) { _ in
-                Text(line(brain)).font(.system(size: 11)).foregroundStyle(brain.problem == nil || brain.checking ? Ink.secondary : Ink.alarm).lineLimit(1)
+                Text(line(brain)).font(.system(size: 11)).foregroundStyle((brain.problem == nil && !brain.blocked) || brain.checking ? Ink.secondary : Ink.alarm).lineLimit(1)
             }
             Spacer(minLength: Space.s)
+            if brain.blocked, !brain.checking { Button("Allow…") { BrainModel.openDiskAccess() }.buttonStyle(ChipButtonStyle()).help("Turn on Full Disk Access, then open Veylit again") }
             if brain.checking { ProgressView().controlSize(.small) }
             else {
                 Button { brain.checkMail(); brain.checkTexts(opened: true, now: true); brain.checkMessenger() } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold)) }
-                    .buttonStyle(IconButtonStyle(size: 24)).help("Check your mail now").accessibilityLabel("Check your mail now")
+                    .buttonStyle(IconButtonStyle(size: 24)).help("Check everything now").accessibilityLabel("Check everything now")
             }
         }
         .frame(height: 26)
@@ -265,6 +266,8 @@ private struct MailFoot: View {
     private func line(_ brain: BrainModel) -> String {
         if brain.checking { return "Claude is looking through your mail…" }
         if let problem = brain.problem { return problem }
+        if brain.blocked { return "macOS blocks your \(brain.textsBlocked ? "texts" : "Messenger messages"). Allow Full Disk Access." }
+        if let problem = brain.textProblem ?? brain.messengerProblem { return problem }
         guard let checked = brain.checked else { return "" }
         let ago = Date().timeIntervalSince(checked)
         return (ago < 60 ? "Checked just now" : "Checked \(DaySlot.length(ago)) ago") + ". Nothing is sent until you send it."

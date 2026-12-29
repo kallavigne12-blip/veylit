@@ -19,6 +19,8 @@ check(!waits(chat("72345", [line("STOP to end", mine: true, hours: 3), line("You
 check(waits(chat("g", [line("me", mine: true, hours: 4), line("who comes?")], group: true)) && !waits(chat("g", [line("who comes?")], group: true)), "a group you write in")
 
 check(TextCheck.asks(friend) && !TextCheck.asks(chat("1", [line("Ok merci!")])) && !TextCheck.asks(chat("1", [line("👍")])), "leaves out the end of a chat")
+func unread(_ words: String, group: Bool = false) -> TextChat { var c = chat("1", [line("me", mine: true, hours: 3), line(words)], group: group); c.lines[1].unread = true; return c }
+check(TextCheck.asks(unread("ok merci")) && TextCheck.asks(unread("👍")) && !TextCheck.asks(unread("ok", group: true)), "keeps every text you haven't read")
 check(TextCheck.asks(chat("1", [line("Can you call me?", hours: 2), line("thanks")])), "a question before the thanks still waits")
 check(!TextCheck.asks(chat("g", [line("I'm bringing chips")], group: true)), "a group only with a question")
 
@@ -73,17 +75,17 @@ func at(_ hours: Double) -> Int64 { Int64((now.timeIntervalSinceReferenceDate - 
 let hex = archive("Archived words?").map { String(format: "%02x", $0) }.joined()
 check(sqlite3_exec(db, """
     CREATE TABLE chat(guid TEXT, style INTEGER, chat_identifier TEXT, display_name TEXT); CREATE TABLE handle(id TEXT);
-    CREATE TABLE message(guid TEXT, text TEXT, attributedBody BLOB, is_from_me INTEGER, date INTEGER, handle_id INTEGER, associated_message_type INTEGER, item_type INTEGER);
+    CREATE TABLE message(guid TEXT, text TEXT, attributedBody BLOB, is_from_me INTEGER, date INTEGER, handle_id INTEGER, associated_message_type INTEGER, item_type INTEGER, is_read INTEGER);
     CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
     INSERT INTO chat VALUES('i', 45, '+15145550123', ''), ('s', 45, '5145550123', ''), ('g', 43, 'chat99', 'Trip'); INSERT INTO handle VALUES('+15145550123');
-    INSERT INTO message VALUES('a','hey',NULL,1,\(at(9)),0,0,0), ('b',NULL,x'\(hex)',0,\(at(8)),1,0,0), ('c','Liked',NULL,0,\(at(7)),1,2001,0), ('d','old',NULL,0,\(at(500)),1,0,0),
-      ('e','who comes?',NULL,0,\(at(3)),1,0,0), ('f','Liked',NULL,1,\(at(2)),0,2001,0), ('h',NULL,NULL,0,\(at(1)),1,0,1);
+    INSERT INTO message VALUES('a','hey',NULL,1,\(at(9)),0,0,0,1), ('b',NULL,x'\(hex)',0,\(at(8)),1,0,0,0), ('c','Liked',NULL,0,\(at(7)),1,2001,0,1), ('d','old',NULL,0,\(at(500)),1,0,0,1),
+      ('e','who comes?',NULL,0,\(at(3)),1,0,0,1), ('f','Liked',NULL,1,\(at(2)),0,2001,0,1), ('h',NULL,NULL,0,\(at(1)),1,0,1,1);
     INSERT INTO chat_message_join VALUES(1,1),(2,2),(1,3),(1,4),(3,5),(3,6),(3,7);
     """, nil, nil, nil) == SQLITE_OK, "filled: \(String(cString: sqlite3_errmsg(db)))")
 sqlite3_close(db)
 let all = try! TextStore.chats(now: now, path: file, names: ["5145550123": "Alex Roy"])
 let alex = all.first { !$0.group }!, trip = all.first { $0.group }!
-check(all.count == 2 && alex.name == "Alex Roy" && alex.lines.map(\.words) == ["hey", "Archived words?"], "one person, on iMessage and SMS: \(alex.lines.map(\.words))")
+check(all.count == 2 && alex.name == "Alex Roy" && alex.lines.map(\.words) == ["hey", "Archived words?"] && alex.lines.map(\.unread) == [false, true], "one person, on iMessage and SMS: \(alex.lines.map(\.words))")
 check(TextCheck.waiting(all, now: now).map(\.name) == ["Alex Roy"] && trip.name == "Trip" && trip.lines.last?.mine == true, "your own like is an answer")
 check((try? TextStore.chats(now: now, path: "/nowhere.db", names: [:])) == nil, "no file")
 try? FileManager.default.removeItem(atPath: file)
