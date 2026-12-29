@@ -1,5 +1,5 @@
 // Checks the file the helper writes, and the free time between plans.
-import Foundation
+import AppKit
 
 @MainActor
 func check(_ condition: Bool, _ message: String) {
