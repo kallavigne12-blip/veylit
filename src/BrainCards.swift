@@ -280,8 +280,8 @@ private struct MailRow: View {
     @State private var hover = false
 
     var body: some View {
-        Button(action: open) {
-            HStack(spacing: Space.m) {
+        HStack(spacing: 0) {
+            Button(action: open) { HStack(spacing: Space.m) {
                 Text(String(mail.from.prefix(1)).uppercased()).font(.system(size: 13, weight: .semibold, design: .rounded))
                     .frame(width: 30, height: 30).background(Circle().fill(Ink.selected))
                     .overlay(alignment: .bottomTrailing) {
@@ -297,15 +297,18 @@ private struct MailRow: View {
                 }
                 Spacer(minLength: 4)
                 Text(mail.draft.isEmpty ? "Open" : "See Draft").font(.system(size: 12, weight: .semibold)).foregroundStyle(hover ? Ink.primary : Ink.secondary)
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Ink.tertiary)
             }
-            .padding(.horizontal, Space.m).frame(height: NeedsCard.row - 2)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hover ? Ink.fillHover : Ink.fill))
-            .contentShape(Rectangle())
+            .padding(.leading, Space.m).padding(.trailing, Space.s).frame(maxHeight: .infinity).contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(mail.from), \(mail.subject). \(mail.why)").accessibilityHint("Shows the message")
+            // Only clears it. "No Answer Needed", inside, also teaches Claude.
+            Button { BrainModel.shared.hide(mail); haptic() } label: { Image(systemName: "xmark").font(.system(size: 9.5, weight: .bold)) }
+                .buttonStyle(IconButtonStyle(size: 26)).help("Remove it, until they write again").accessibilityLabel("Remove \(mail.from)")
+                .padding(.trailing, Space.s)
         }
-        .buttonStyle(.plain)
+        .frame(height: NeedsCard.row - 2)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hover ? Ink.fillHover : Ink.fill))
         .onHover { hover = $0 }
-        .accessibilityLabel("\(mail.from), \(mail.subject). \(mail.why)").accessibilityHint("Shows the draft")
     }
 }
 

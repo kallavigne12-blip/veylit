@@ -62,6 +62,13 @@ check(note("Lea Martin", "", "Hi", id: "p#https://www.facebook.com/#0abc") != ni
 check(note("Shop", "notfacebook.com", "Sale") == nil && note("Shop", "facebook.com.example.org", "Sale") == nil && note("News", "example.com", "See Facebook today") == nil, "no other website")
 check(note("Facebook", "facebook.com", "You have memories") == nil && Messenger.read(Data("no".utf8), app: "com.google.Chrome", date: now) == nil, "nor what isn't a message")
 let first = note("Lea", "facebook.com", "one", ago: 600)!, second = note("Lea", "facebook.com", "two", ago: 60)!, other = note("Max", "facebook.com", "hey", ago: 300)!
+for (title, body) in [("Birthdays", "Lea Martin and 2 others have birthdays today"), ("Lea Martin", "It's Lea Martin's birthday today"), ("Lea Martin", "Lea Martin fête son anniversaire aujourd’hui."), ("Today", "It's Lea Martin's birthday today. Wish her well!"),
+                      ("C’est l’anniversaire de Lea Martin", "Souhaitez-lui un joyeux anniversaire"), ("Lea Martin", "C'est l'anniversaire de Lea aujourd'hui"), ("Facebook notification", "Aujourd'hui, c'est l'anniversaire de Lea Martin. Envoyez-lui vos vœux!"), ("Reminder", "Wish Lea Martin a happy birthday")] {
+    check(note(title, "facebook.com", body) == nil, "no birthday notices: \(title), \(body)")
+}
+for (title, body) in [("Alex Roy", "It's Lea's birthday tonight, are you coming?"), ("Alex Roy", "C'est l'anniversaire de Lea demain, tu viens?"), ("Alex Roy", "It's Lea's birthday friday. Let me know if you come"), ("Alex Roy", "Happy birthday!!"), ("Lea Martin", "Joyeux anniversaire!"), ("Alex Roy", "can you help me celebrate her birthday?"), ("Fête Lea", "on amène quoi?"), ("Lea Martin", "my birthday is saturday, you in?")] {
+    check(note(title, "facebook.com", body) != nil, "a friend who writes about a birthday still shows: \(body)")
+}
 check(Messenger.merge([first, other], into: [second], now: now).map(\.words) == ["two", "hey"] && Messenger.merge([], into: [first], now: now.addingTimeInterval(3 * 86400)).isEmpty, "the newest of each person, for two days")
 check(Messenger.mail(first, now: now).key != Messenger.mail(second, now: now).key && Messenger.mail(first, now: now).link == Messenger.home, "a new one comes back after you cleared it")
 

@@ -94,7 +94,7 @@ extension TourFrame {
             }
             Spacer(minLength: 0)
             Text(action).font(.system(size: 9, weight: .semibold)).foregroundStyle(Ink.secondary)
-            Image(systemName: "chevron.right").font(.system(size: 7.5, weight: .bold)).foregroundStyle(Ink.tertiary)
+            Image(systemName: "xmark").font(.system(size: 6.5, weight: .bold)).foregroundStyle(Ink.tertiary)
         }.lineLimit(1).padding(.horizontal, 9).frame(height: 32).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(down ? Ink.selected : Ink.well))
     }
 
