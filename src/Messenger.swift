@@ -19,29 +19,31 @@ enum Messenger {
             guard [under, id, body].contains(where: { isFacebook($0) }) else { return nil }
         }
         guard !title.isEmpty, !body.isEmpty, !["facebook", "messenger", "google chrome", "new notification", "nouvelle notification"].contains(title.lowercased()) else { return nil }
-        guard !isBirthday(title: title, body: body) else { return nil }
+        guard !isBirthday(body), !isBirthday(title) else { return nil }
         let when = date ?? (all["date"] as? Double).map(Date.init(timeIntervalSinceReferenceDate:)) ?? all["date"] as? Date
         guard let when else { return nil }
         return MessengerNote(from: title, words: String(body.prefix(300)), date: when, id: "\(Int(when.timeIntervalSinceReferenceDate)) \(id.suffix(40))")
     }
 
-    /// Facebook announcing a birthday, in English or French. A friend who writes about one still counts:
-    /// the announcement names the person it's about, or says it in the title, or tells you to wish them well.
-    static func isBirthday(title: String, body: String) -> Bool {
-        func fold(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().replacingOccurrences(of: "’", with: "'") }
-        func has(_ s: String, _ pattern: String) -> Bool { s.range(of: pattern, options: .regularExpression) != nil }
-        let t = fold(title), b = fold(body)
-        let says = #"^\W*((today is|it's|it is|today,? it's) .{1,80}('s|s') birthday|.{1,80} (has a birthday|have birthdays|is celebrating (a|his|her|their) birthday|are celebrating their birthdays?)|(aujourd'hui,? )?c'est (aujourd'hui )?(l'anniversaire|la fete) d|.{1,80} (fete|fetent|celebre|celebrent) (son|leur|leurs) anniversaires?)"#
-        let wish = #"^\W*(wish|help|say happy birthday to|send (them|him|her|.{1,60}) (a )?(birthday|best wishes)|souhaite[zr]?|dites|aidez|envoyez)\b.{0,80}(birthday|celebrate|anniversaire|bonne fete|best wishes)"#
-        let heading = #"^\W*((today's |upcoming )?birthdays?( today| reminder)?|(rappel d')?anniversaires?( du jour| aujourd'hui| a venir)?)\W*$"#
-        if has(t, says) || has(t, wish) || has(t, heading) { return true }
-        // The second sentence often does the asking: "It's Lea's birthday today. Wish her well!"
-        let parts = b.split(whereSeparator: { ".!\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
-        if has(b, says) {
-            let first = t.split(separator: " ").first.map(String.init) ?? ""
-            return (first.count > 1 && b.contains(first)) || parts.dropFirst().contains { has($0, wish) || has($0, #"^(wish|souhaite|envoie|envoye|dites-|let (him|her|them) know)"#) }
-        }
-        return has(b, #"^\W*(wish|help) .{1,80} (a happy birthday|celebrate)"#) && !b.contains("?")
+    /// Facebook announcing a birthday, in English or French. Only when that is the whole text: a friend who asks something
+    /// about a birthday still shows, and so does a group named after one.
+    static func isBirthday(_ text: String) -> Bool {
+        guard text.count < 200 else { return false }
+        let s = text.replacingOccurrences(of: "’", with: "'").folding(options: .diacriticInsensitive, locale: nil)
+        // Names start with a capital, or come as "Lea Martin, Max Roy and 2 others".
+        let word = #"(?:\p{Lu}[\p{L}.'-]*|\d+|and|et|others?|other|friends?|autres?|personnes|amis?|de|d')"#
+        let who = "\\p{Lu}[\\p{L}.'-]*(?:,? \(word))*"
+        let notice = [
+            "(?i:today is|today's|it's|today,? it's) (?:\(who)(?:'s|')|(?i:his|her|their)) (?i:birthday)(?i: today| tomorrow)?",
+            "\(who)(?:'s|') (?i:birthday is (?:today|tomorrow))",
+            "\(who) (?i:has a birthday|have (?:a |their )?birthdays?|(?:is|are) celebrating (?:his|her|their|a) birthdays?)(?i: today| tomorrow)?",
+            "(?i:aujourd'hui,? )?(?i:c'est (?:aujourd'hui )?)(?:(?i:son anniversaire)|(?i:l'anniversaire) (?i:de |d')\(who))(?i: aujourd'hui| demain)?",
+            "(?i:aujourd'hui,? )?\(who) (?i:fete|fetent|celebre|celebrent) (?i:son|leurs?) (?i:anniversaires?)(?i: aujourd'hui| demain)?",
+            "(?i:wish|help) (?:\(who)|(?i:him|her|them)) (?i:a (?:very )?happy birthday|celebrate (?:his|her|their) birthday)(?i: today)?",
+            "(?i:souhaite[sz]?)(?i:-lui|-leur)? (?i:un (?:tres )?(?:joyeux|bon) anniversaire)(?: a \(who))?",
+        ].joined(separator: "|")
+        let wish = #"(?:[ .!,]*(?i:(?:wish|help|send|write|souhaite[sz]?|envoye[sz]|dites|ecrivez|aidez)(?! me| us|-moi|-nous)|let (?:him|her|them) know|say happy)[^?]*)?"#
+        return s.range(of: "^[^\\p{L}\\d]*(?:\(notice))\(wish)[^\\p{L}\\d?]*$", options: .regularExpression) != nil
     }
 
     static func isFacebook(_ s: String) -> Bool {
